@@ -14,14 +14,14 @@ export const flightSettings = {
   rollDeceleration: 312,
   cruiseSpeed: 235,
   boostMultiplier: 1.5,
-  stallAngle: 19,
-  reattachAngle: 14,
-  separationDrag: 52,
+  stallAngle: 24,
+  reattachAngle: 17,
+  separationDrag: 22,
   sideDamping: 1.85,
-  liftSlope: 340, // acceleration per radian at cruise
-  maxLift: 90,
-  inducedDrag: 0.0017,
-  stalledAuthority: 0.55,
+  liftSlope: 820, // acceleration per radian at cruise
+  maxLift: 245,
+  inducedDrag: 0.00018,
+  stalledAuthority: 0.68,
   maxSpeed: 410,
   gravity: 9.81,
   drag: 0.00012,
@@ -114,7 +114,12 @@ export class Flight {
       speed = v.length()
     const along = forward.dot(v),
       normal = -up.dot(v)
-    const alpha = Math.atan2(normal, along)
+    // Ignore sideslip in the wing section. At negligible flow there is
+    // no well-defined incidence, so keep the last stable reading.
+    const alpha =
+      Math.hypot(normal, along) < 0.1
+        ? MathUtils.degToRad(this.alpha)
+        : Math.atan2(normal, along)
     this.alpha = MathUtils.radToDeg(alpha)
     const separation = MathUtils.smoothstep(
       Math.abs(this.alpha),
@@ -125,11 +130,15 @@ export class Flight {
     const trim = s.gravity * Math.min(q, 1) * Math.hypot(forward.x, forward.z)
     const lift =
       MathUtils.clamp(
-        trim + s.liftSlope * q * Math.sin(alpha),
+        trim +
+          s.liftSlope *
+            q *
+            Math.sin(alpha) *
+            (0.42 + 0.58 * MathUtils.smoothstep(Math.abs(this.alpha), 3, 9)),
         -s.maxLift,
         s.maxLift,
       ) *
-      (1 - 0.92 * separation)
+      (1 - 0.88 * separation)
     // Right cross travel points toward the wing's lifting side. The fin
     // resists lateral slip. Drag dissipates energy even in reverse flow.
     flow.copy(v).normalize()
@@ -161,6 +170,11 @@ export class Flight {
         right,
         -s.sideDamping * slip * Math.min(1, speed / s.cruiseSpeed),
       )
+    // The fin redirects most lateral momentum instead of dissipating it.
+    accel.addScaledVector(
+      flow,
+      (0.84 * s.sideDamping * slip * slip) / Math.max(speed, s.cruiseSpeed),
+    )
     accel.y -= s.gravity
   }
 }

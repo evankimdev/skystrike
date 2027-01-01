@@ -1,9 +1,12 @@
 import { mountHud } from './hud.js'
 import { MathUtils, Scene, WebGLRenderer } from 'three'
-import { loadAircraft } from './aircraft.js'
+import { Combat } from './combat/game.js'
+import { effects } from './combat/effects.js'
+import { combatInput } from './combat/audio.js'
+import { loadAircraft, loadMissile } from './aircraft.js'
 import { Views } from './views.js'
 import { attachExhaust } from './exhaust.js'
-import { Flight, flightInput, fly } from './flight.js'
+import { flightInput } from './flight.js'
 import { alpine } from './maps/alpine/index.js'
 
 const params = new URLSearchParams(location.search)
@@ -18,9 +21,10 @@ const scene = new Scene()
 const controls = flightInput()
 
 async function start() {
-  const [aircraft, map] = await Promise.all([
+  const [aircraft, map, missile] = await Promise.all([
     loadAircraft(),
     alpine(scene, quality),
+    loadMissile(),
   ])
   aircraft.position.copy(map.spawn)
   aircraft.rotation.x = MathUtils.degToRad(map.pitch)
@@ -31,8 +35,13 @@ async function start() {
   const chase = new Views(aircraft, canvas, map.skyTextures)
   renderer.compile(chase.interior.scene, chase.eye)
   const exhaust = attachExhaust(aircraft)
-  const flight = new Flight()
-  const updateHud = mountHud()
+  const sound = combatInput(canvas)
+  const bots = Number(params.get('bots') ?? 3)
+  const game = new Combat(aircraft, map.height, undefined, {
+    bots: Number.isInteger(bots) ? MathUtils.clamp(bots, 0, 6) : 3,
+  })
+  const draw = effects(scene, aircraft, chase.interior, missile, game, sound)
+  const updateHud = mountHud(game)
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
@@ -61,11 +70,25 @@ async function start() {
     const dt =
       previous === undefined ? 0 : Math.max(0, (time - previous) / 1000)
     previous = time
-    fly(aircraft, flight, dt, controls, map.floorAt)
-    exhaust(dt, flight.boosting)
-    updateHud(aircraft, flight, chase.cockpit)
-    if (chase.cockpit) chase.interior.update(aircraft, flight, dt)
-    chase.update(aircraft, dt)
+    Object.assign(sound.input, controls)
+    if (game.player.dead) sound.input.launch = false
+    game.step(dt, sound.input)
+    const flight = game.flight
+    flight.combat = game
+    exhaust(dt, flight.boosting && !game.player.dead)
+    chase.update(aircraft, dt, game.player.dead)
+    const camera = chase.camera
+    if (!chase.inside) {
+      const floor = map.height(camera.position.x, -camera.position.z) + 4
+      if (camera.position.y < floor) {
+        camera.position.y = floor
+        camera.lookAt(aircraft.position)
+      }
+    }
+    camera.updateMatrixWorld()
+    updateHud(aircraft, flight, chase.inside, camera)
+    if (chase.inside) chase.interior.update(aircraft, flight, dt)
+    draw(dt, camera)
     map.update(chase.camera, aircraft, flight.speed, dt, flight.velocity)
     chase.render(renderer, scene)
     measure?.(time)

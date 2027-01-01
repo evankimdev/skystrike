@@ -87,6 +87,14 @@ export async function alpine(scene, quality) {
     spawn,
     skyTextures: { clouds, zenith, daylight },
     pitch: 12.4,
+    height(x, d) {
+      const i = 16 * Math.floor(x / 16),
+        j = 16 * Math.floor(d / 16)
+      const u = (x - i) / 16,
+        v = (d - j) / 16
+      const row = (z) => sample(i, z) * (1 - u) + sample(i + 16, z) * u
+      return Math.max(0, row(j) * (1 - v) + row(j + 16) * v)
+    },
     floorAt: clearanceProfile(sample),
   }
 }

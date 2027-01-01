@@ -11,6 +11,3 @@ export function heading(quaternion, previous = 0) {
   if (Math.hypot(nose.x, nose.z) < 1e-5) return previous
   return ((Math.atan2(nose.x, -nose.z) * 180) / Math.PI + 360) % 360
 }
-
-// Shared inventory until combat simulation exists.
-export const stores = { ammo: 480, missiles: 4 }

@@ -1,4 +1,4 @@
-import { heading, feet, knots, stores } from './instruments.js'
+import { heading, feet, knots } from './instruments.js'
 import './hud.css'
 
 const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
@@ -20,7 +20,9 @@ function gauge(id, title) {
     <output id="${id}"></output></div>`
 }
 
-export function mountHud() {
+import { combatHud } from './combat/overlay.js'
+export function mountHud(game) {
+  const stores = game.player
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
@@ -59,7 +61,7 @@ export function mountHud() {
   </div>
   <div class="status">
     <svg viewBox="-18 -18 36 36" aria-label="Health"><path d="${jet}"/></svg>
-    <div class="track"><div id="health"></div></div><strong>100</strong>
+    <div class="track"><div id="health"></div></div><strong id="hp">100</strong>
     <svg viewBox="-18 -18 36 36" aria-label="Afterburner"><path d="M-12 1L0 -10L12 1V-5L0 -16L-12 -5ZM-12 13L0 2L12 13V7L0 -4L-12 7Z"/></svg>
     <div class="track"><div id="boost"></div></div><strong id="charge"></strong>
   </div>
@@ -72,7 +74,7 @@ export function mountHud() {
         )
         .join('')}
     </svg>
-    <div class="ammo"><svg viewBox="0 0 20 36" aria-label="Ammunition"><path d="M5 13Q5 5 10 0Q15 5 15 13ZM4 15H16L18 20V30H2V20ZM2 32H18V35H2Z"/></svg>${stores.ammo}</div>
+    <div class="ammo"><svg viewBox="0 0 20 36" aria-label="Ammunition"><path d="M5 13Q5 5 10 0Q15 5 15 13ZM4 15H16L18 20V30H2V20ZM2 32H18V35H2Z"/></svg><span id="ammo">${stores.ammo}</span></div>
   </div>`
   document.body.append(hud)
   const get = (id) => hud.querySelector('#' + id)
@@ -90,7 +92,9 @@ export function mountHud() {
     lastSpeed,
     lastFuel,
     lastAngle
-  return (aircraft, flight, inside) => {
+  const combat = combatHud(hud, game)
+  return (aircraft, flight, inside, camera) => {
+    combat(camera, inside)
     if (stall.hidden === flight.stalled) stall.hidden = !flight.stalled
     if (hud.hidden !== inside) hud.hidden = inside
     const v = knots(flight.speed),

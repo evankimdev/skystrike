@@ -32,17 +32,18 @@ export class Views {
     }
   }
 
-  update(jet, dt) {
-    jet.visible = !this.cockpit
+  update(jet, dt, dead = false) {
+    this.inside = this.cockpit && !dead
+    jet.visible = !this.inside && !dead
     this.look.update(dt)
     this.chase.update(jet, dt)
-    this.camera = this.cockpit
+    this.camera = this.inside
       ? this.pilot
       : this.back
         ? this.rear
         : this.chase.camera
     const cam = this.camera
-    if (this.cockpit) {
+    if (this.inside) {
       const eye = this.eye
       eye.position.copy(this.interior.anchor.position)
       eye.rotation.set(-0.36 + this.look.pitch, this.look.yaw, 0, 'YXZ')
@@ -58,12 +59,13 @@ export class Views {
     } else if (cam === this.rear) {
       cam.position
         .set(0, 6, -34)
-        .applyQuaternion(jet.quaternion)
+        .multiplyScalar(1 + 0.065 * this.chase.maneuver)
+        .applyQuaternion(this.chase.viewBoom)
         .add(jet.position)
-      cam.up.set(0, 1, 0).applyQuaternion(jet.quaternion)
-      cam.lookAt(jet.position)
+      cam.up.set(0, 1, 0).applyQuaternion(this.chase.viewUp)
+      cam.lookAt(this.chase.desiredFocus)
     }
-    if (!this.cockpit && (this.look.yaw || this.look.pitch)) {
+    if (!this.inside && (this.look.yaw || this.look.pitch)) {
       // Rotate position and aim by the same arc about the aircraft centre.
       // Bound the elevation, including the resting boom angle, at the poles.
       this.right.set(1, 0, 0).applyQuaternion(cam.quaternion)
@@ -93,7 +95,7 @@ export class Views {
   render(renderer, scene) {
     renderer.info.reset()
     renderer.render(scene, this.camera)
-    if (!this.cockpit) return
+    if (!this.inside) return
     // Local metre-scale depth pass keeps millimetre details stable over long flights.
     renderer.autoClear = false
     renderer.clearDepth()

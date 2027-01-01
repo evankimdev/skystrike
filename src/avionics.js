@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { heading, feet, knots, stores } from './instruments.js'
+import { heading, feet, knots } from './instruments.js'
 
 function screen(size) {
   const c = document.createElement('canvas')
@@ -32,6 +32,18 @@ function panel(left, right, horizon, b, angle, bank, vs, f) {
   g.font = 'bold 37px monospace'
   g.fillStyle = '#8cff99'
   g.fillText('N', 0, -213)
+  const game = f.combat,
+    stores = game.player
+  for (const a of game.actors) {
+    if (!a.id || a.dead) continue
+    const x =
+      ((a.jet.position.x - stores.jet.position.x) * 202) /
+      game.settings.radarRange
+    const y =
+      ((a.jet.position.z - stores.jet.position.z) * 202) /
+      game.settings.radarRange
+    if (Math.hypot(x, y) < 202) g.fillRect(x - 10, y - 10, 20, 20)
+  }
   g.rotate((b * Math.PI) / 180)
   g.fill(new Path2D('M0 -35 L20 24 L0 15 L-20 24Z'))
   g.restore()
@@ -46,7 +58,7 @@ function panel(left, right, horizon, b, angle, bank, vs, f) {
     'PIT ' + Math.round(angle) + '°',
     'BNK ' + Math.round((bank * 180) / Math.PI) + '°',
     (f.boosting ? 'BURN ' : 'AB ') + fuel + '%',
-    'SAFE',
+    'HP ' + Math.ceil(stores.hp) + (stores.lock === 1 ? ' LOCK' : ''),
     'GUN ' + stores.ammo + '  MSL ' + stores.missiles,
   ]
   rows.forEach((r, i) => g.fillText(r, 768, 62 + i * 80, 480))

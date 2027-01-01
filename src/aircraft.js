@@ -6,3 +6,10 @@ export async function loadAircraft() {
   const gltf = await new GLTFLoader().loadAsync(aircraftUrl)
   return gltf.scene
 }
+
+import missileUrl from '../Missile_AAM_01.glb?url'
+export async function loadMissile() {
+  return (await new GLTFLoader().loadAsync(missileUrl)).scene.getObjectByName(
+    'Missile_AAM_01',
+  )
+}

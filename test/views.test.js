@@ -126,3 +126,27 @@ test('orbit in either external view keeps radius and projected centre without st
     assert.ok(jet.quaternion.equals(before))
   }
 })
+
+test('rear boom inherits the chase lag through a rolling turn', () => {
+  const rig = Object.assign(Object.create(Views.prototype), {
+    chase: new ChaseCamera(),
+    rear: new PerspectiveCamera(),
+    look: new Look(),
+    back: true,
+  })
+  const jet = new Object3D()
+  rig.update(jet, 0)
+  jet.rotation.set(0.1, 0.3, 0.25)
+  rig.update(jet, 1 / 60)
+  assert.ok(
+    rig.rear.up.distanceTo(jet.up.clone().applyQuaternion(jet.quaternion)) >
+      0.1,
+  )
+  assert.ok(rig.rear.up.distanceTo(rig.chase.camera.up) < 1e-6)
+  for (let i = 0; i < 240; i++) rig.update(jet, 1 / 60)
+  assert.ok(
+    jet
+      .worldToLocal(rig.rear.position.clone())
+      .distanceTo(new Vector3(0, 6, -34)) < 0.001,
+  )
+})

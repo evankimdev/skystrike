@@ -37,16 +37,30 @@ test('vertical climb crosses zero speed and falls without pitching itself down',
   assert.ok(f.stalled && jet.rotation.x > 1.56)
 })
 
-test('high-speed stall, reduced authority, manual unloading and powered recovery', () => {
+test('full pitch at cruise tracks the flight path without early stalls', () => {
+  for (const pitch of [-1, 1]) {
+    const jet = new Object3D(),
+      f = new Flight()
+    for (let i = 0; i < 720; i++) {
+      fly(jet, f, 1 / 60, { pitch }, sky)
+      assert.ok(!f.stalled && f.speed > 180 && Math.abs(f.alpha) < 18)
+    }
+  }
+})
+
+test('low-speed pull stalls, sinks and responds to unloading and power', () => {
   const jet = new Object3D(),
     f = new Flight()
-  fly(jet, f, 1.6, { pitch: 1 }, sky)
-  assert.ok(f.stalled && f.alpha > 19 && f.speed > 205 && f.authority < 0.9)
-  const entrySpeed = f.speed
-  fly(jet, f, 1.4, { pitch: -1 }, sky)
-  assert.ok(!f.stalled && Math.abs(f.alpha) < 14 && f.speed < entrySpeed)
-  fly(jet, f, 2, { boost: true }, sky)
-  assert.ok(f.speed > entrySpeed && f.authority > 0.99)
+  f.speed = 65
+  fly(jet, f, 1.5, { pitch: 1 }, sky)
+  assert.ok(f.stalled && f.alpha > 24 && f.authority < 0.9)
+  fly(jet, f, 1, { pitch: -1 }, sky)
+  fly(jet, f, 0.5, { pitch: -1, boost: true }, sky)
+  assert.ok(!f.stalled && Math.abs(f.alpha) < 17 && f.speed > 100)
+  const slow = new Flight()
+  slow.speed = 45
+  fly(new Object3D(), slow, 1, {}, sky)
+  assert.ok(slow.velocity.y < -4)
 })
 
 test('terrain contact removes downward momentum without forcing pitch', () => {

@@ -101,10 +101,9 @@
   left: var(--edge);
   display: grid;
   align-items: center;
-  grid-template-columns: 1.55em min(
-      24vw,
-      max(120px, calc(11.5 * var(--unit)))
-    ) 2em;
+  grid-template-columns:
+    1.55em min(24vw, max(120px, calc(11.5 * var(--unit))))
+    2em;
   gap: 0.12em 0.52em;
 }
 .status svg {
@@ -191,6 +190,84 @@
   color: #ffad64;
   border: 1px solid currentColor;
   font-size: clamp(16px, 1.7vw, 32px);
-  letter-spacing: .12em;
-  padding: .14em .55em;
+  letter-spacing: 0.12em;
+  padding: 0.14em 0.55em;
+}
+#combat {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font: 700 clamp(12px, 1vw, 18px) system-ui;
+  color: white;
+  text-shadow:
+    0 1px 3px #091422,
+    0 0 4px #091422;
+}
+#combat > div {
+  position: absolute;
+}
+.score {
+  right: 2vw;
+  top: 3vh;
+  white-space: pre;
+  letter-spacing: 0.09em;
+}
+.respawn {
+  top: 37%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102032cf;
+  padding: 0.5em 1em;
+  letter-spacing: 0.13em;
+  font-size: 1.5em;
+}
+.pipper {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 2px #111;
+}
+.pipper::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  background: white;
+}
+.contact {
+  height: 0;
+  line-height: 50px;
+  white-space: nowrap;
+  color: white;
+  --cue: #ff675a;
+}
+.contact::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--cue);
+  filter: drop-shadow(0 1px 2px #192337);
+}
+.target {
+  --cue: #ffdf65;
+  color: #ffeb95;
+}
+.target::before {
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.arrow::before {
+  transform: translate(-50%, -50%) rotate(var(--angle));
+  border: none;
+  background: var(--cue);
+  width: 17px;
+  height: 17px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 26% 50%);
 }
