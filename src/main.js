@@ -11,9 +11,10 @@ const quality = { low: params.get('quality') === 'low' }
 const canvas = document.querySelector('canvas')
 const renderer = new WebGLRenderer({ canvas, antialias: !quality.low })
 if (renderer.capabilities.maxTextureSize < 8192) quality.low = true
+// Count both world and interior passes in benchmark mode.
+renderer.info.autoReset = false
 renderer.shadowMap.enabled = !quality.low
 const scene = new Scene()
-const chase = new Views(canvas)
 const controls = flightInput()
 
 async function start() {
@@ -27,6 +28,7 @@ async function start() {
     if (part.isMesh) part.castShadow = part.receiveShadow = !quality.low
   })
   scene.add(aircraft)
+  const chase = new Views(aircraft)
   const exhaust = attachExhaust(aircraft)
   const flight = new Flight()
   const updateHud = mountHud()
@@ -63,7 +65,7 @@ async function start() {
     updateHud(aircraft, flight)
     chase.update(aircraft, dt)
     map.update(chase.camera, aircraft, flight.speed, dt)
-    renderer.render(scene, chase.camera)
+    chase.render(renderer, scene)
     measure?.(time)
   })
 }

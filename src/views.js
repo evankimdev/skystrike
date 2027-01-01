@@ -1,26 +1,24 @@
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Quaternion } from 'three'
 import { ChaseCamera } from './chase-camera.js'
-import { cockpitPanel } from './panel.js'
+import { cockpitScene } from './cockpit.js'
 
 export class Views {
   chase = new ChaseCamera()
   rear = new PerspectiveCamera(32, 1, 4, 42000)
-  pilot = new PerspectiveCamera(52, 1, 1, 42000)
+  // Clip the coarse baked interior only in the world pass.
+  pilot = new PerspectiveCamera(81, 1, 1.8, 42000)
+  eye = new PerspectiveCamera(81, 1, 0.015, 4)
+  look = new Quaternion()
   camera = this.chase.camera
   cockpit = false
   back = false
-  shade = 0
 
-  constructor(canvas) {
-    this.panel = cockpitPanel()
-    this.veil = document.createElement('div')
-    this.veil.style.cssText =
-      'position:fixed;inset:0;background:#07101b;opacity:0;pointer-events:none'
-    canvas.after(this.panel, this.veil)
+  constructor(jet) {
+    this.interior = cockpitScene(jet)
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.code === 'KeyB') this.back = true
-      if (e.code === 'KeyC' && !this.back) this.cockpit = !this.cockpit
+      if (e.code === 'KeyC') this.cockpit = !this.cockpit
     })
     window.addEventListener('keyup', (e) => {
       if (e.code === 'KeyB') this.back = false
@@ -36,37 +34,40 @@ export class Views {
   resize(aspect) {
     this.chase.resize(aspect)
     this.rear.copy(this.chase.camera)
-    this.pilot.aspect = aspect
-    this.pilot.updateProjectionMatrix()
+    for (const camera of [this.pilot, this.eye]) {
+      camera.aspect = aspect
+      camera.updateProjectionMatrix()
+    }
   }
 
   update(jet, dt) {
-    // Keep the chase filters warm even while looking elsewhere.
     this.chase.update(jet, dt)
-    const next = this.back
-      ? this.rear
-      : this.cockpit
-        ? this.pilot
+    this.camera = this.cockpit
+      ? this.pilot
+      : this.back
+        ? this.rear
         : this.chase.camera
-    // Dip through dark instead of sweeping the camera through the fuselage.
-    if (next !== this.camera || this.shade) {
-      this.shade = Math.min(
-        1,
-        Math.max(0, this.shade + dt * (next === this.camera ? -10 : 16)),
-      )
-      if (this.shade === 1) this.camera = next
-      this.veil.style.opacity = this.shade
-    }
     const cam = this.camera
-    const inside = cam === this.pilot
-    jet.visible = !inside
-    if (this.panel.hidden !== !inside) this.panel.hidden = !inside
-    if (inside) {
+    if (this.cockpit) {
+      // Aircraft-local eye and head pose. Lean around the ejection seat when looking aft.
+      const eye = this.eye
+      eye.position.set(this.back ? 0.21 : 0, 0.92, this.back ? -4.1 : -3.98)
+      eye.rotation.set(
+        this.back ? -0.045 : -0.175,
+        this.back ? Math.PI + 0.32 : 0,
+        0,
+        'YXZ',
+      )
+      eye.quaternion.multiply(this.look)
       cam.position
-        .set(0, 0.91, -4.16)
+        .copy(eye.position)
         .applyQuaternion(jet.quaternion)
         .add(jet.position)
-      cam.quaternion.copy(jet.quaternion)
+      cam.quaternion.copy(jet.quaternion).multiply(eye.quaternion)
+      this.interior.sun.position
+        .copy(this.interior.lightDirection)
+        .applyQuaternion(this.interior.inverse.copy(jet.quaternion).invert())
+        .add(this.interior.sun.target.position)
     } else if (cam === this.rear) {
       cam.position
         .set(0, 6, -34)
@@ -75,5 +76,16 @@ export class Views {
       cam.up.set(0, 1, 0).applyQuaternion(jet.quaternion)
       cam.lookAt(jet.position)
     }
+  }
+
+  render(renderer, scene) {
+    renderer.info.reset()
+    renderer.render(scene, this.camera)
+    if (!this.cockpit) return
+    // Local metre-scale depth pass keeps millimetre details stable over long flights.
+    renderer.autoClear = false
+    renderer.clearDepth()
+    renderer.render(this.interior.scene, this.eye)
+    renderer.autoClear = true
   }
 }
