@@ -1,7 +1,7 @@
 import { mountHud } from './hud.js'
 import { MathUtils, Scene, WebGLRenderer } from 'three'
 import { loadAircraft } from './aircraft.js'
-import { ChaseCamera } from './chase-camera.js'
+import { Views } from './views.js'
 import { attachExhaust } from './exhaust.js'
 import { Flight, flightInput, fly } from './flight.js'
 import { alpine } from './maps/alpine/index.js'
@@ -13,7 +13,7 @@ const renderer = new WebGLRenderer({ canvas, antialias: !quality.low })
 if (renderer.capabilities.maxTextureSize < 8192) quality.low = true
 renderer.shadowMap.enabled = !quality.low
 const scene = new Scene()
-const chase = new ChaseCamera()
+const chase = new Views(canvas)
 const controls = flightInput()
 
 async function start() {

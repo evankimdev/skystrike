@@ -29,11 +29,11 @@ test('input ramps to individual limits and brakes without leveling', () => {
   assert.ok(flight.pitchVelocity < 0 && flight.pitchVelocity > -10)
   assert.ok(flight.yawVelocity > 0 && flight.yawVelocity < 10)
   fly(plane, flight, 1, { pitch: -1, yaw: 1 }, sky)
-  near(flight.pitchVelocity, -55)
-  near(flight.yawVelocity, 42)
+  near(flight.pitchVelocity, -35.75)
+  near(flight.yawVelocity, 25.2)
   fly(plane, flight, 0.1, {}, sky)
-  assert.ok(flight.pitchVelocity > -55 && flight.pitchVelocity < -30)
-  assert.ok(flight.yawVelocity < 42 && flight.yawVelocity > 20)
+  assert.ok(flight.pitchVelocity > -35.75 && flight.pitchVelocity < -30)
+  assert.ok(flight.yawVelocity < 25.2 && flight.yawVelocity > 20)
   fly(plane, flight, 0.4, {}, sky)
   const held = plane.quaternion.clone()
   fly(plane, flight, 3, {}, sky)
@@ -50,7 +50,7 @@ test('pure yaw uses local up and reverses its world direction inverted', () => {
     assert.ok(jet.position.x > 0)
     near(
       heading(jet.quaternion),
-      (sign > 0 ? 0 : 180) + sign * 42 * (1 - 31.5 / 120),
+      (sign > 0 ? 0 : 180) + sign * 25.2 * (1 - 31.5 / 120),
       0.001,
     )
   }
@@ -101,7 +101,7 @@ test('camera trails turns, follows loops continuously and returns to the approve
     }
     near(
       MathUtils.radToDeg(chase.orientation.angleTo(jet.quaternion)),
-      12.1,
+      7.865,
       0.001,
     )
     for (let i = 0; i < 4 * fps; i++) chase.update(jet, 1 / fps)
@@ -124,9 +124,9 @@ test('roll in either direction stays on the longitudinal axis through inversion 
     const nose = new Vector3(0, 0, -1).applyQuaternion(start)
     const ramp =
       (1.5 * flightSettings.rollRate) / flightSettings.rollAcceleration
-    fly(jet, f, 180 / 110 + ramp / 2, { roll: sign }, sky)
+    fly(jet, f, 180 / 88 + ramp / 2, { roll: sign }, sky)
     near(jet.quaternion.angleTo(start), Math.PI)
-    fly(jet, f, 180 / 110, { roll: sign }, sky)
+    fly(jet, f, 180 / 88, { roll: sign }, sky)
     near(jet.quaternion.angleTo(start), 0)
     fly(jet, f, 1, {}, sky)
     const held = jet.quaternion.clone()
@@ -189,5 +189,24 @@ test('mixed rolls and loops keep projected wing tips and tail in frame', () => {
         )
       }
     }
+  }
+})
+
+test('zoom scales projected wingspan once and keeps the pivot and angle fixed', () => {
+  const jet = new Object3D()
+  const chase = new ChaseCamera()
+  const old = new ChaseCamera({ ...chase.settings, imageScale: 1 })
+  for (const aspect of [0.6, 16 / 9, 2.4]) {
+    const widths = [old, chase].map((rig) => {
+      rig.resize(aspect)
+      rig.update(jet)
+      rig.camera.updateMatrixWorld()
+      const center = new Vector3().project(rig.camera)
+      near(center.x, 0)
+      near((1 - center.y) / 2, 0.703)
+      return new Vector3(5, 0, 2).project(rig.camera).x
+    })
+    near(widths[1] / widths[0], 0.85)
+    near(old.camera.quaternion.angleTo(chase.camera.quaternion), 0)
   }
 })

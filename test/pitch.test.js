@@ -40,7 +40,7 @@ test('after braking, release preserves local pitch and boost travels along the n
   const plane = new Object3D()
   const flight = new Flight({ ...flightSettings, pitchRate: 45 })
   fly(plane, flight, 1, { pitch: -1 }, openSky)
-  fly(plane, flight, 0.5, {}, openSky)
+  fly(plane, flight, 0.6, {}, openSky)
   assert.equal(flight.pitchVelocity, 0)
   const q = plane.quaternion.clone()
   const before = flight.distance

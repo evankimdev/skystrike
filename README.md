@@ -1,8 +1,9 @@
-# SKYSTRIKE · Step 3.5
+# SKYSTRIKE · Step 3.7
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
 - W pitches down and S pitches up. A yaws left and D yaws right. Q rolls left and E rolls right. Combine them to steer around local axes. Releasing brakes rotation, then holds the resulting attitude, including inverted flight.
+- Press C to toggle cockpit view. Hold B in either mode to look back and release to return. The cockpit panel is illustrative. Read the live HUD for flight data.
 - Either Shift key activates afterburner. A full charge lasts 8 seconds and recharges in 16 seconds. Release Shift after depletion before reactivating. Hidden tabs pause the simulation.
 - The radar is north-up. The compass measures the projected nose direction from north and holds the previous reading at vertical. Airspeed is in knots and altitude in feet above the river datum. Health, missiles and ammunition are static indicators. The reticle is visual only.
 
@@ -12,9 +13,9 @@ Edit `flightSettings` in `src/flight.js`. Each axis has its own rate limit and s
 
 | Axis | Limit (°/s) | Peak acceleration (°/s²) | Peak braking (°/s²) |
 | --- | --- | --- | --- |
-| Pitch | 55 | 155 | 195 |
-| Yaw | 42 | 120 | 150 |
-| Roll | 110 | 310 | 390 |
+| Pitch | 35.75 | 100.75 | 126.75 |
+| Yaw | 25.2 | 72 | 90 |
+| Roll | 88 | 248 | 312 |
 
 Level cruise is 235 m/s and afterburner targets 1.5× cruise (352.5 m/s). Thrust compensates for quadratic drag (0.00034 per metre). Net engine acceleration and braking are limited to 65 and 40 m/s² before applying gravity along the nose (9.81 m/s²). Speed stays within 145–410 m/s. Capacity is 8 boost seconds and recharge is 0.5 boost seconds per second.
 
@@ -26,7 +27,7 @@ GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then pu
 
 ## Camera and maps
 
-Edit `chaseSettings` in `src/chase-camera.js`. Local height, distance, focus offset, horizontal FOV and screenY control resting composition. Quaternion tracking uses lagSeconds (0.22 s) for rotation and boomSeconds (0.075 s) for additional position lag. Response (9 per second) controls how quickly framing opens in hard turns and settles afterward. The jet starts in a 12.4° climb.
+Edit `chaseSettings` in `src/chase-camera.js`. Local height, distance, focus offset, horizontal FOV, imageScale (0.85) and screenY control resting composition. Quaternion tracking uses lagSeconds (0.22 s) for rotation and boomSeconds (0.075 s) for additional position lag. Response (9 per second) controls how quickly framing opens in hard turns and settles afterward. The jet starts in a 12.4° climb.
 
 The river shader in `src/maps/alpine/materials.js` animates world-space normals and samples the existing sky texture for reflections. It uses one shared surface across chunks and no reflection pass.
 

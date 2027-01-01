@@ -8,6 +8,7 @@ export const chaseSettings = {
   height: 10.1,
   distance: 36.2,
   targetOffset: new Vector3(0, 0, 0),
+  imageScale: 0.85,
   horizontalFov: 39.9, // degrees
   screenY: 0.703, // fraction from the top
 }
@@ -15,6 +16,8 @@ export const chaseSettings = {
 export class ChaseCamera {
   camera = new PerspectiveCamera(32, 1, 4, 42000)
   orientation = new Quaternion()
+  viewBoom = new Quaternion()
+  viewUp = new Quaternion()
   previous = new Quaternion()
   boom = new Quaternion()
   priorFrame = new Quaternion()
@@ -32,7 +35,8 @@ export class ChaseCamera {
   resize(aspect) {
     const { horizontalFov, screenY } = this.settings
     // On ultrawide screens reserve enough vertical space for the exhaust.
-    const halfWidth = Math.tan(MathUtils.degToRad(horizontalFov) / 2)
+    const halfWidth =
+      Math.tan(MathUtils.degToRad(horizontalFov) / 2) / this.settings.imageScale
     const framingAspect = Math.min(aspect, 1.95)
     this.camera.fov = MathUtils.radToDeg(
       2 * Math.atan(halfWidth / framingAspect),
@@ -70,17 +74,19 @@ export class ChaseCamera {
         (turn - this.maneuver) * -Math.expm1(-dt * this.settings.response)
     }
     this.previous.copy(this.current)
+    amplify(this.viewBoom, this.current, this.boom)
+    amplify(this.viewUp, this.current, this.orientation)
     // Filter the boom in pivot-relative space. Speed changes cannot drag the
     // camera away from the aircraft or push it through the terrain.
     this.camera.position
       .set(0, height, distance)
       .multiplyScalar(1 + 0.065 * this.maneuver)
-      .applyQuaternion(this.boom)
+      .applyQuaternion(this.viewBoom)
       .add(this.pivot)
-    this.camera.up.set(0, 1, 0).applyQuaternion(this.orientation)
+    this.camera.up.set(0, 1, 0).applyQuaternion(this.viewUp)
     this.desiredFocus
       .copy(targetOffset)
-      .applyQuaternion(this.orientation)
+      .applyQuaternion(this.viewUp)
       .add(this.pivot)
       .addScaledVector(this.camera.up, -1.15 * this.maneuver)
     this.camera.lookAt(this.desiredFocus)
@@ -95,4 +101,20 @@ function follow(out, previous, current, dt, seconds) {
   const alpha = -Math.expm1(-t)
   previous.slerp(current, 1 / alpha - 1 / t)
   out.slerp(previous, alpha)
+}
+
+// Restore the old visual turn angles without changing either filter's timing.
+// Relative rotations are small, so scale the local half-angle vector.
+function amplify(out, current, filtered) {
+  out.copy(current).invert().multiply(filtered)
+  const sign = out.w < 0 ? -1 : 1
+  out
+    .set(
+      (out.x * sign) / 0.65,
+      (out.y * sign) / 0.6,
+      (out.z * sign) / 0.8,
+      Math.abs(out.w),
+    )
+    .normalize()
+  out.premultiply(current)
 }
