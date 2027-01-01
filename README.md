@@ -2,7 +2,7 @@
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a current WebGL 2 browser with DecompressionStream. The preview is stationary and draws on demand. No controls or HUD are included.
 
-For GitHub Pages, build with `npm run build` and use the contents of dist as the static site. Relative asset links work at the repository subpath. Use `npm run preview` for local production testing.
+GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then publishes `dist` to GitHub Pages. Set the Pages source to GitHub Actions. Use `npm run build` and `npm run preview` to test the production path at `/skystrike/` locally.
 
 - Default uses antialiasing, aircraft self-shadowing and up to 3 million pixels.
 - Add `?quality=low` to reduce draw resolution to at most 950,000 pixels, halve texture dimensions, reduce tree density and use coarser terrain.
