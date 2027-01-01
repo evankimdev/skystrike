@@ -24,7 +24,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # Pages project paths match the repository name, including its case.
+      - name: Build for the Pages project path
+        run: npm run build -- --base="/${GITHUB_REPOSITORY#*/}/"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
