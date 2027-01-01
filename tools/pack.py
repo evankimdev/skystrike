@@ -4,7 +4,9 @@ import gzip,sys
 import numpy as np
 out=Path(__file__).resolve().parents[1]/'src/maps/alpine'
 for name in sys.argv[1:]:
-    if name=='grid':
+    if name=='zenith':
+        Image.frombytes('RGB',(1536,1536),Path('zenith.raw').read_bytes()).save(out/'zenith.png')
+    elif name=='grid':
         grid=np.fromfile("grid.raw",dtype="<i2").reshape(2049,1537)
         grid[:,1:]=np.diff(grid,axis=1)
         (out/"height.bin").write_bytes(gzip.compress(grid.tobytes(),6,mtime=0))

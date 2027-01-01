@@ -5,6 +5,7 @@ function screen(size) {
   const c = document.createElement('canvas')
   c.width = c.height = size
   const map = new T.CanvasTexture(c)
+  map.flipY = false
   map.colorSpace = T.SRGBColorSpace
   map.generateMipmaps = false
   map.minFilter = T.LinearFilter
@@ -18,23 +19,8 @@ function circle(g, r) {
   g.arc(0, 0, r, 0, Math.PI * 2)
   g.stroke()
 }
-function dial(g, i, value, label, range) {
-  g.save()
-  g.translate(128 + i * 256, 640)
-  g.fillStyle = '#dedccb'
-  for (let j = 0; j < 40; j++) {
-    g.fillRect(-2, -118, 4, j % 5 ? 10 : 19)
-    g.rotate(Math.PI / 20)
-  }
-  g.font = 'bold 36px monospace'
-  g.fillText(label, 0, -34)
-  g.fillText(value, 0, 59)
-  g.rotate((value / range) * 2 * Math.PI)
-  g.fillStyle = '#fff5d1'
-  g.fill(new Path2D('M0 -110 L6 12 H-6Z'))
-  g.restore()
-}
-function panel(g, v, h, b, angle, bank, vs, f) {
+function panel(left, right, horizon, b, angle, bank, vs, f) {
+  let g = left
   g.fillStyle = '#090e10'
   g.fillRect(0, 0, 1024, 768)
   g.lineWidth = 5
@@ -49,6 +35,9 @@ function panel(g, v, h, b, angle, bank, vs, f) {
   g.rotate((b * Math.PI) / 180)
   g.fill(new Path2D('M0 -35 L20 24 L0 15 L-20 24Z'))
   g.restore()
+  g = right
+  g.fillStyle = '#090e10'
+  g.fillRect(512, 0, 512, 512)
   g.fillStyle = '#82faae'
   g.font = 'bold 54px monospace'
   const fuel = Math.round((100 * f.fuel) / f.settings.boostCapacity)
@@ -62,9 +51,7 @@ function panel(g, v, h, b, angle, bank, vs, f) {
   ]
   rows.forEach((r, i) => g.fillText(r, 768, 62 + i * 80, 480))
   g.fillRect(563, 323, 4.1 * fuel, 13)
-  dial(g, 0, v, 'KT', 1000)
-  dial(g, 1, h, 'FT', 1000)
-  dial(g, 3, vs, 'FPM', 180000)
+  g = horizon
   g.save()
   g.translate(640, 640)
   g.strokeStyle = '#79828a'
@@ -86,24 +73,26 @@ function panel(g, v, h, b, angle, bank, vs, f) {
 }
 function symbology(g, v, h, b, pitch, bank) {
   g.clearRect(0, 0, 1024, 1024)
+  g.fillStyle = 'rgba(16,64,83,.31)'
+  g.fillRect(0, 0, 1024, 1024)
   g.save()
-  g.translate(512, 367)
+  g.translate(512, 233)
   g.fillStyle = g.strokeStyle = '#95ff91'
   g.shadowColor = '#002e14'
   g.shadowBlur = 3
   g.lineWidth = 7
   g.font = 'bold 81px monospace'
-  g.fillText(String(Math.round(b) % 360).padStart(3, '0') + '°', 0, -224)
+  g.fillText(String(Math.round(b) % 360).padStart(3, '0') + '°', 0, -128)
   g.font = 'bold 64px monospace'
-  g.fillText('KT', -360, -63)
-  g.fillText('FT', 360, -63)
+  g.fillText('KT', -331, -63)
+  g.fillText('FT', 331, -63)
   g.font = 'bold 81px monospace'
-  g.fillText(v, -360, 31, 242)
-  g.fillText(h, 360, 31, 266)
+  g.fillText(v, -331, 31, 242)
+  g.fillText(h, 331, 31, 266)
   circle(g, 38)
   g.stroke(new Path2D('M-99 0H-38 M38 0H99 M0 38V71'))
   g.beginPath()
-  g.rect(-204, -175, 408, 610)
+  g.rect(-204, -72, 408, 745)
   g.clip()
   g.rotate(bank)
   g.font = 'bold 46px monospace'
@@ -115,59 +104,74 @@ function symbology(g, v, h, b, pitch, bank) {
   }
   g.restore()
 }
-export function avionics(glass) {
-  const atlas = screen(512),
-    hud = screen(384)
-  const g = atlas.g
-  g.fillStyle = '#363d42'
-  g.fillRect(0, 768, 1024, 256)
-  g.fillStyle = '#ececdd'
-  g.font = 'bold 46px monospace'
-  'COM1 COM2 IFF LIST A-A A-G 1 2 3 RCL 4 5 6 ENTR 7 8 9 0 SEQ DCS'
-    .split(' ')
-    .forEach((v, i) =>
-      g.fillText(
-        v,
-        102.4 * ((i % 10) + 0.5),
-        852 + 128 * Math.floor(i / 10),
-        94,
-      ),
-    )
-  const display = new T.Mesh(
-    new T.PlaneGeometry(0.252, 0.269),
-    new T.MeshBasicMaterial({
-      map: hud.map,
-      transparent: true,
-      depthWrite: false,
-    }),
-  )
-  display.position.z = 0.004
-  display.renderOrder = 4
-  glass.add(display)
+
+export function avionics(model) {
+  const node = (name) => model.getObjectByName(name)
+  function bind(name, size, transparent = false) {
+    const mesh = node(name)
+    const { g, map } = screen(size)
+    mesh.material = new T.MeshBasicMaterial({
+      map,
+      transparent,
+      depthWrite: !transparent,
+      toneMapped: false,
+    })
+    if (transparent) mesh.renderOrder = 2
+    return { g, map }
+  }
+  const left = bind('MFD_Left', 256),
+    right = bind('MFD_Right', 256),
+    hud = bind('HUD_Glass', 384, true)
+  left.g.scale(2, 2)
+  right.g.scale(2, 2)
+  right.g.translate(-512, 0)
+  // Remap just the attitude card to its own live pitch/roll face.
+  const card = node('Attitude_Indicator')
+  card.geometry = card.geometry.clone()
+  const { position, uv } = card.geometry.attributes
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(i, 0.5 + position.getX(i) / 0.092, 0.5 - position.getY(i) / 0.092)
+  const horizon = bind('Attitude_Indicator', 128)
+  horizon.g.scale(4, 4)
+  horizon.g.translate(-512, -512)
+  const speed = node('Airspeed_Needle'),
+    alt = node('Altitude_Needle'),
+    climb = node('Vertical_Speed_Needle')
+  const compass = node('Heading_Indicator'),
+    stick = node('Control_Stick'),
+    throttle = node('Throttle')
   const attitude = new T.Euler()
   let bearing = 0,
     elapsed = 1
-  function update(jet, flight, dt) {
-    elapsed += dt
-    if (elapsed < 1 / 30) return
-    elapsed %= 1 / 30
+  return (jet, flight, dt) => {
     attitude.setFromQuaternion(jet.quaternion, 'YXZ')
     bearing = heading(jet.quaternion, bearing)
     const pitch = T.MathUtils.radToDeg(attitude.x)
     const v = knots(flight.speed),
-      h = feet(jet.position.y)
-    panel(
-      g,
-      v,
-      h,
-      bearing,
-      pitch,
-      attitude.z,
-      feet(60 * flight.speed * Math.sin(attitude.x)),
-      flight,
-    )
+      h = feet(jet.position.y),
+      vs = feet(60 * flight.speed * Math.sin(attitude.x))
+    speed.rotation.z = (-v * Math.PI) / 500
+    alt.rotation.z = (-h * Math.PI) / 500
+    climb.rotation.z = (-vs * Math.PI) / 90000
+    compass.rotation.z = T.MathUtils.degToRad(bearing)
+    stick.rotation.x = (flight.pitchVelocity / flight.settings.pitchRate) * 0.18
+    stick.rotation.z = (flight.rollVelocity / flight.settings.rollRate) * 0.22
+    throttle.rotation.x =
+      -0.35 *
+      T.MathUtils.smoothstep(
+        flight.speed,
+        flight.settings.cruiseSpeed,
+        flight.settings.cruiseSpeed * flight.settings.boostMultiplier,
+      )
+    elapsed += dt
+    if (elapsed < 1 / 30) return
+    elapsed %= 1 / 30
+    panel(left.g, right.g, horizon.g, bearing, pitch, attitude.z, vs, flight)
     symbology(hud.g, v, h, bearing, pitch, attitude.z)
-    atlas.map.needsUpdate = hud.map.needsUpdate = true
+    left.map.needsUpdate =
+      right.map.needsUpdate =
+      horizon.map.needsUpdate =
+      hud.map.needsUpdate =
+        true
   }
-  return { update, material: new T.MeshBasicMaterial({ map: atlas.map }) }
 }

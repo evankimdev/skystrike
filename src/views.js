@@ -6,9 +6,9 @@ import { cockpitScene } from './cockpit.js'
 export class Views {
   chase = new ChaseCamera()
   rear = new PerspectiveCamera(32, 1, 4, 42000)
-  // Clip the coarse baked interior only in the world pass.
-  pilot = new PerspectiveCamera(73, 1, 1.8, 42000)
-  eye = new PerspectiveCamera(73, 1, 0.015, 4)
+  // Separate depth ranges for the landscape and the complete local jet.
+  pilot = new PerspectiveCamera(69, 1, 4, 42000)
+  eye = new PerspectiveCamera(69, 1, 0.012, 80)
   look = new Look()
   orbit = new Quaternion()
   angles = new Euler()
@@ -32,6 +32,7 @@ export class Views {
   }
 
   update(jet, dt) {
+    jet.visible = !this.cockpit
     this.look.update(dt)
     this.chase.update(jet, dt)
     this.camera = this.cockpit
@@ -42,7 +43,7 @@ export class Views {
     const cam = this.camera
     if (this.cockpit) {
       const eye = this.eye
-      eye.position.set(0, 0.92, -3.98)
+      eye.position.copy(this.interior.anchor.position)
       eye.rotation.set(-0.36 + this.look.pitch, this.look.yaw, 0, 'YXZ')
       cam.position
         .copy(eye.position)

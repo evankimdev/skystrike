@@ -111,11 +111,17 @@ float cloudField(float x,float y,float z,int n){
  }
  return f;
 }
-void sky(){
- FILE *f=fopen("sky.raw","wb");
- for(int j=0;j<640;j++)for(int i=0;i<8192;i++){
+void sky(bool overhead){
+ FILE *f=fopen(overhead?"zenith.raw":"sky.raw","wb");
+ for(int j=0;j<(overhead?1536:640);j++)for(int i=0;i<(overhead?1536:8192);i++){
   float s=i/4096.f-1;float a=s*(1+2.14159265f*s*s),e=.56f*j/640;
   float x=sinf(a),y=cosf(a);
+  // Planar cap shares the horizon panorama's cloud field, without a pole singularity.
+  if(overhead){
+   x=(i+.5f)/320-2.4f;y=(j+.5f)/320-2.4f;
+   float r=sqrtf(x*x+y*y);
+   e=1/r;x*=e;y*=e;
+  }
   RGB blue=blend({202,224,245},{32,94,176},1-expf(-e*7));
   blue=blend(blue,{26,74,145},sm(.2,.56,e));
   float light=0,opacity=0;
@@ -140,5 +146,6 @@ void sky(){
  fclose(f);
 }
 int main(int argc,char** argv){
- if(argc>1 && argv[1][0]=='s')sky();else land();
+ if(argc>1 && argv[1][0]=='s')sky(false);
+ else if(argc>1 && argv[1][0]=='z')sky(true);else land();
 }

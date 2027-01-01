@@ -1,4 +1,6 @@
-# SKYSTRIKE · Step 3.9
+# SKYSTRIKE · Steps 3.10B and 4.2
+
+The runtime loads `F16C_Block50_Interior.glb`. The original `F16C_Block50.glb` is retained as a backup outside the production bundle. Cockpit rendering shares the upgraded geometry with the exterior and uses the Pilot_Eye anchor. The two MFDs, combiner and attitude card use live textures. The needles, heading card, throttle and stick rotate about their supplied pivots. Gauge scales are approximate.
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
@@ -30,7 +32,7 @@ GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then pu
 
 Edit `chaseSettings` in `src/chase-camera.js`. Local height, distance, focus offset, horizontal FOV, imageScale (0.85) and screenY control resting composition. Quaternion tracking uses lagSeconds (0.22 s) for rotation and boomSeconds (0.075 s) for additional position lag. Response (9 per second) controls how quickly framing opens in hard turns and settles afterward. The jet starts in a 12.4° climb.
 
-The river shader in `src/maps/alpine/materials.js` animates world-space normals and samples the existing sky texture for reflections. It uses one shared surface across chunks and no reflection pass.
+The horizon panorama and overhead cap use the same cloud field. The sky and river share the directional lighting and scattering approximation in `daylight.glsl`. The river shader in `src/maps/alpine/materials.js` animates world-space normals and samples the existing sky texture for reflections. It uses one shared surface across chunks and no reflection pass.
 
 One world unit is one metre. The alpine map uses the full 24.576 by 32.768 km elevation atlas including the terminal mountains. Beyond the edges, both axes mirror continuously. The original compressed height grid and terrain color atlas remain resident. Chunk streaming manages world coverage, mesh instances and trees locally without requests during flight. Five shared grids use 8, 16, 32, 64 and 128 m spacing. The 8 m grid interpolates the original 16 m samples with small surface relief. A shared vertex shader collapses edges to the next lattice before switching grids. The existing CPU clearance sampler still uses the original heights.
 
@@ -60,5 +62,6 @@ All browser assets are included. To regenerate the map on a little-endian machin
 c++ -O3 -ffast-math -std=c++17 "$ROOT/tools/bake.cpp" -o bake
 ./bake land
 ./bake sky
-python3 "$ROOT/tools/pack.py" land grid sky
+./bake zenith
+python3 "$ROOT/tools/pack.py" land grid sky zenith
 ```

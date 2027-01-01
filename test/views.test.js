@@ -17,6 +17,7 @@ test('B and C select the correct eye on the first frame through a full roll', ()
     pilot: new PerspectiveCamera(),
     look: new Look(),
     interior: {
+      anchor: { position: new Vector3(0, 0.92, -3.98) },
       sun: { position: new Vector3(), target: new Object3D() },
       lightDirection: new Vector3(1, 2, 3),
       inverse: new Quaternion(),
