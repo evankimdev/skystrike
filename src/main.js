@@ -62,7 +62,7 @@ async function start() {
     exhaust(dt, flight.boosting)
     updateHud(aircraft, flight)
     chase.update(aircraft, dt)
-    map.update(chase.camera, aircraft, flight.speed)
+    map.update(chase.camera, aircraft, flight.speed, dt)
     renderer.render(scene, chase.camera)
     measure?.(time)
   })

@@ -86,19 +86,61 @@ export function terrainMaterial(map, heights, config) {
   })
 }
 
-export function river() {
+export function river(clouds) {
   const water = new Mesh(
     new PlaneGeometry(65536, 65536),
     new ShaderMaterial({
       vertexShader,
+      uniforms: {
+        seconds: { value: 0 },
+        clouds: { value: clouds },
+        waves: { value: surfaceNoise(256, 2) },
+      },
       fragmentShader:
         haze +
         `
+    uniform float seconds;
+    uniform sampler2D waves;
+    uniform sampler2D clouds;
+
+    // Follow the main bends of the baked channel (tools/bake.cpp). Only
+    // ripple coordinates move; the terrain continues to define the banks.
+    vec2 riverUV(vec2 xz){
+      vec2 extent=vec2(${width}.,${length}.);
+      vec2 start=vec2(${west}.,${south}.);
+      vec2 p=start+extent-abs(mod(vec2(xz.x,-xz.y)-start,2.*extent)-extent);
+      float center=570.*sin(p.y*.00132+2.4)+310.*sin(p.y*.00068-1.8)+120.*sin(p.y*.0027);
+      return vec2(p.x-center,xz.y);
+    }
     void main(){
-      float ripple = grain(floor(world.xz * vec2(.2,1.)));
-      float glint = .5+.5*sin(world.z*.004+sin(world.x*.016)*.7);
-      vec3 water = mix(vec3(.12,.34,.36),vec3(.35,.56,.67),glint*.74+ripple*.24);
-      gl_FragColor = vec4(atmosphere(water),1.);
+      vec2 p=riverUV(world.xz);
+      vec2 a=texture2D(waves,(p-vec2(.12,2.8)*seconds)/vec2(62.,28.)).gb-.5;
+      vec2 b=texture2D(waves,(p-vec2(-.28,1.9)*seconds)/vec2(23.,11.)).gb-.5;
+      vec4 swell=texture2D(waves,(p-vec2(.15,2.2)*seconds)/vec2(530.,215.));
+      vec4 crossWave=texture2D(waves,(p-vec2(-.12,1.65)*seconds)/vec2(173.,92.));
+      float phase=p.y*.65+p.x*.14-seconds*1.55;
+      float crest=sin(phase+7.*swell.r+6.*crossWave.r)*(1.-smoothstep(.6,2.6,fwidth(phase)));
+      float attenuation=1.-smoothstep(450.,3500.,distance(world,cameraPosition));
+      vec2 slope=(a*.21+b*.12+vec2(.008,.012)*crest)*attenuation;
+      slope+=(vec2(swell.r,crossWave.r)-.5)*vec2(.085,.12);
+      slope+=(swell.gb+crossWave.gb-1.)*.042;
+      vec3 normal=normalize(vec3(slope.x,1.,slope.y));
+      vec3 view=normalize(cameraPosition-world);
+      vec3 ray=reflect(-view,normal);
+      float e=max(0.,ray.y)/max(.001,length(ray.xz));
+      float angle=atan(ray.x,-ray.z);
+      float u=angle/3.14159;
+      for(int i=0;i<4;i++) u-=(u+2.14159265*u*u*u-angle)/(1.+6.424778*u*u);
+      vec3 skyColor=textureLod(clouds,vec2(.5+.5*u,e/.56),3.5).rgb;
+      skyColor=mix(skyColor,vec3(.15,.32,.58),smoothstep(.35,.56,e));
+      float fresnel=pow(1.-clamp(dot(view,normal),0.,1.),4.);
+      vec3 sun=normalize(vec3(-16.,12.,3.));
+      float shimmer=pow(max(dot(ray,sun),0.),120.);
+      float depth=.5+.5*sin(world.z*.004+sin(world.x*.016)*.7);
+      vec3 water=mix(vec3(.065,.26,.265),vec3(.19,.39,.45),depth);
+      water=mix(water,skyColor,.19+.42*fresnel);
+      water+=vec3(1.,.91,.75)*shimmer*.75 + vec3(-slope.x*.32+slope.y*.48);
+      gl_FragColor=vec4(atmosphere(water),1.);
     }`,
     }),
   )

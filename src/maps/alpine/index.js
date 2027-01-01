@@ -57,7 +57,7 @@ export async function alpine(scene, quality) {
   sun.shadow.autoUpdate = true
   sun.shadow.needsUpdate = true
   scene.add(sun.target)
-  const water = river()
+  const water = river(clouds)
   scene.add(dome, water, sun, new HemisphereLight(0xddeaff, 0x9b947e, 1.35))
   // The terminal range is part of the same fixed heightfield as the valley.
   const sample = terrainSampler(
@@ -65,7 +65,8 @@ export async function alpine(scene, quality) {
   )
   const updateStream = stream(scene, land, data, sample, config)
   const offset = sun.position.clone().sub(spawn)
-  function update(camera, aircraft, speed = 235) {
+  function update(camera, aircraft, speed = 235, dt = 0) {
+    water.material.uniforms.seconds.value += dt
     sun.target.position.copy(aircraft.position)
     sun.position.copy(aircraft.position).add(offset)
     dome.position.copy(camera.position)

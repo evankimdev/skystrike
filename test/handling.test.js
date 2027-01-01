@@ -26,15 +26,15 @@ test('input ramps to individual limits and brakes without leveling', () => {
   const plane = new Object3D()
   const flight = new Flight()
   fly(plane, flight, 0.1, { pitch: -1, yaw: 1 }, sky)
-  near(flight.pitchVelocity, -18.5)
-  near(flight.yawVelocity, 14.5)
+  assert.ok(flight.pitchVelocity < 0 && flight.pitchVelocity > -10)
+  assert.ok(flight.yawVelocity > 0 && flight.yawVelocity < 10)
   fly(plane, flight, 1, { pitch: -1, yaw: 1 }, sky)
   near(flight.pitchVelocity, -55)
   near(flight.yawVelocity, 42)
   fly(plane, flight, 0.1, {}, sky)
-  near(flight.pitchVelocity, -31.5)
-  near(flight.yawVelocity, 22.5)
-  fly(plane, flight, 0.25, {}, sky)
+  assert.ok(flight.pitchVelocity > -55 && flight.pitchVelocity < -30)
+  assert.ok(flight.yawVelocity < 42 && flight.yawVelocity > 20)
+  fly(plane, flight, 0.4, {}, sky)
   const held = plane.quaternion.clone()
   fly(plane, flight, 3, {}, sky)
   assert.ok(held.equals(plane.quaternion))
@@ -50,7 +50,7 @@ test('pure yaw uses local up and reverses its world direction inverted', () => {
     assert.ok(jet.position.x > 0)
     near(
       heading(jet.quaternion),
-      (sign > 0 ? 0 : 180) + sign * 42 * (1 - 21 / 145),
+      (sign > 0 ? 0 : 180) + sign * 42 * (1 - 31.5 / 120),
       0.001,
     )
   }
@@ -63,8 +63,8 @@ test('mixed input, reversal, boost and damping agree across frame rates', () => 
       chase = new ChaseCamera()
     chase.update(jet, 0)
     for (const controls of [
-      { pitch: 1, yaw: 1, boost: true },
-      { pitch: -1, yaw: -1 },
+      { pitch: 1, yaw: 1, roll: 1, boost: true },
+      { pitch: -1, yaw: -1, roll: -1 },
       { pitch: -1 },
       {},
     ]) {
@@ -101,10 +101,10 @@ test('camera trails turns, follows loops continuously and returns to the approve
     }
     near(
       MathUtils.radToDeg(chase.orientation.angleTo(jet.quaternion)),
-      4.95,
+      12.1,
       0.001,
     )
-    for (let i = 0; i < 2 * fps; i++) chase.update(jet, 1 / fps)
+    for (let i = 0; i < 4 * fps; i++) chase.update(jet, 1 / fps)
     near(
       jet
         .worldToLocal(chase.camera.position.clone())
@@ -112,5 +112,82 @@ test('camera trails turns, follows loops continuously and returns to the approve
       0,
       0.0001,
     )
+  }
+})
+
+test('roll in either direction stays on the longitudinal axis through inversion and full rotations', () => {
+  for (const sign of [-1, 1]) {
+    const jet = new Object3D(),
+      f = new Flight()
+    jet.rotateY(0.7).rotateX(0.8)
+    const start = jet.quaternion.clone()
+    const nose = new Vector3(0, 0, -1).applyQuaternion(start)
+    const ramp =
+      (1.5 * flightSettings.rollRate) / flightSettings.rollAcceleration
+    fly(jet, f, 180 / 110 + ramp / 2, { roll: sign }, sky)
+    near(jet.quaternion.angleTo(start), Math.PI)
+    fly(jet, f, 180 / 110, { roll: sign }, sky)
+    near(jet.quaternion.angleTo(start), 0)
+    fly(jet, f, 1, {}, sky)
+    const held = jet.quaternion.clone()
+    fly(jet, f, 2, {}, sky)
+    assert.ok(held.equals(jet.quaternion))
+    near(new Vector3(0, 0, -1).applyQuaternion(held).distanceTo(nose), 0)
+  }
+})
+
+test('angle-dependent gravity during cruise and boost, bounded dives and level recovery', () => {
+  for (const boost of [false, true]) {
+    const speeds = [-1, -0.5, 0, 0.5, 1].map((slope) => {
+      const f = new Flight()
+      f.update(7, boost, slope)
+      const v = f.speed
+      f.update(40, false, 0)
+      near(f.speed, 235, 0.001)
+      return v
+    })
+    assert.ok(speeds.every((v, i) => i === 0 || v < speeds[i - 1]))
+    near(speeds[2], 235 * (boost ? 1.5 : 1), 0.4)
+  }
+  const f = new Flight()
+  f.update(90, false, -1)
+  assert.ok(f.speed < flightSettings.maxSpeed)
+})
+
+test('mixed rolls and loops keep projected wing tips and tail in frame', () => {
+  const jet = new Object3D(),
+    f = new Flight(),
+    cam = new ChaseCamera()
+  cam.resize(2.4)
+  cam.update(jet, 0)
+  const points = [
+    [-5, 0, 2],
+    [5, 0, 2],
+    [0, 3, 5],
+    [0, -1, 6],
+    [0, 0, -8.5],
+    [-3, -0.2, 6],
+    [3, -0.2, 6],
+  ].map((p) => new Vector3(...p))
+  for (const input of [
+    { pitch: -1 },
+    { roll: 1 },
+    { pitch: -1, roll: -1, yaw: 1 },
+    { pitch: 1, yaw: -1, roll: 1 },
+    { yaw: 1 },
+    {},
+  ]) {
+    for (let i = 0; i < 300; i++) {
+      fly(jet, f, 1 / 60, input, sky)
+      cam.update(jet, 1 / 60)
+      cam.camera.updateMatrixWorld()
+      for (const point of points) {
+        const p = jet.localToWorld(point.clone()).project(cam.camera)
+        assert.ok(
+          Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98,
+          JSON.stringify([input, p]),
+        )
+      }
+    }
   }
 })

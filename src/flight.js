@@ -4,13 +4,20 @@ import { MathUtils, Quaternion, Vector3 } from 'three'
 export const flightSettings = {
   // Angular limits in degrees/s, ramp rates in degrees/s².
   pitchRate: 55,
-  pitchAcceleration: 185,
-  pitchDeceleration: 235,
+  pitchAcceleration: 155,
+  pitchDeceleration: 195,
   yawRate: 42,
-  yawAcceleration: 145,
-  yawDeceleration: 195,
+  yawAcceleration: 120,
+  yawDeceleration: 150,
+  rollRate: 110,
+  rollAcceleration: 310,
+  rollDeceleration: 390,
   cruiseSpeed: 235,
-  maxBoostSpeed: 425,
+  boostMultiplier: 1.5,
+  minSpeed: 145,
+  maxSpeed: 410,
+  gravity: 9.81,
+  drag: 0.00034,
   acceleration: 65,
   deceleration: 40,
   boostCapacity: 8,
@@ -25,26 +32,52 @@ export class Flight {
     this.distance = 0
     this.pitchVelocity = 0
     this.yawVelocity = 0
+    this.rollVelocity = 0
+    this.ramps = { pitchVelocity: {}, yawVelocity: {}, rollVelocity: {} }
     this.boosting = false
     this.depleted = false
   }
 
-  // Integrate the ramp and any remaining constant-speed time separately.
-  advance(seconds, target, rate) {
-    const change = target - this.speed
-    const ramp = Math.min(seconds, Math.abs(change) / rate)
-    const next = this.speed + Math.sign(change) * ramp * rate
-    this.distance +=
-      (this.speed + next) * 0.5 * ramp + target * (seconds - ramp)
-    this.speed = next
+  // Thrust balances quadratic drag at trim. Limit available net thrust
+  // and braking, then project gravity onto the current flight path.
+  force(speed, target, boosting, climb) {
+    const s = this.settings
+    const gain = boosting ? 0.85 : 0.22
+    const thrust = s.drag * target * target + gain * (target - speed)
+    const drag = s.drag * speed * speed
+    const limit = speed < target ? s.acceleration : s.deceleration
+    return limit * Math.tanh((thrust - drag) / limit) - s.gravity * climb
   }
 
-  update(dt, held) {
+  // Fourth-order integration of speed and distance, including split
+  // frames when the afterburner runs out partway through a timestep.
+  advance(seconds, boosting, climb) {
+    const s = this.settings
+    const target = s.cruiseSpeed * (boosting ? s.boostMultiplier : 1)
+    const steps = Math.ceil(seconds * 120)
+    const dt = seconds / steps
+    for (let i = 0; i < steps; i++) {
+      const v = this.speed
+      const a = this.force(v, target, boosting, climb)
+      const b = this.force(v + (dt * a) / 2, target, boosting, climb)
+      const c = this.force(v + (dt * b) / 2, target, boosting, climb)
+      const d = this.force(v + dt * c, target, boosting, climb)
+      const next = v + (dt * (a + 2 * b + 2 * c + d)) / 6
+      this.speed = MathUtils.clamp(next, s.minSpeed, s.maxSpeed)
+      this.distance +=
+        dt *
+        (this.speed === next
+          ? v + (dt * (a + b + c)) / 6
+          : (v + this.speed) / 2)
+    }
+  }
+
+  update(dt, held, climb = 0) {
     const s = this.settings
     if (!held) this.depleted = false
     const burn = held && !this.depleted ? Math.min(dt, this.fuel) : 0
     if (burn > 0) {
-      this.advance(burn, s.maxBoostSpeed, s.acceleration)
+      this.advance(burn, true, climb)
       this.fuel -= burn
       if (this.fuel < 1e-9) {
         this.fuel = 0
@@ -55,7 +88,7 @@ export class Flight {
     this.boosting = burn > 0 && !this.depleted
     const coast = dt - burn
     if (coast > 0) {
-      this.advance(coast, s.cruiseSpeed, s.deceleration)
+      this.advance(coast, false, climb)
       this.fuel = Math.min(s.boostCapacity, this.fuel + coast * s.rechargeRate)
     }
   }
@@ -65,28 +98,37 @@ const forward = new Vector3()
 const axis = new Vector3()
 const halfTurn = new Quaternion()
 
-// Return integrated degrees, splitting the ramp exactly at the rate limit.
-// A reversal brakes to zero first, then accelerates in the other direction.
+// Integrate a smoothstep rate curve analytically. Peak slope equals the
+// configured acceleration. Reversals brake to rest before changing sign.
 function rotate(flight, key, input, limit, acceleration, braking, dt) {
+  const ramp = flight.ramps[key]
   const initial = flight[key]
-  let rate = initial
-  let angle = 0
-  if (rate * input < 0) {
-    const stop = Math.abs(rate) / braking
-    if (stop < dt) {
-      angle = (rate * stop) / 2
-      dt -= stop
-      rate = 0
-    } else input = 0
+  const target = initial * input < 0 ? 0 : input * limit
+  if (ramp.target !== target) {
+    ramp.start = initial
+    ramp.target = target
+    ramp.time = 0
+    ramp.duration =
+      (1.5 * Math.abs(target - initial)) /
+      (target === 0 ? braking : acceleration)
   }
-  const target = input * limit
-  const slope = input ? acceleration : braking
-  const ramp = Math.min(dt, Math.abs(target - rate) / slope)
-  const next =
-    ramp < dt ? target : rate + Math.sign(target - rate) * slope * ramp
-  flight[key] = next
-  return angle + (ramp * (rate + next)) / 2 + (dt - ramp) * target
+  if (ramp.time >= ramp.duration) return target * dt
+  const span = Math.min(dt, ramp.duration - ramp.time)
+  const a = ramp.time / ramp.duration
+  ramp.time += span
+  const b = ramp.time / ramp.duration
+  const delta = target - ramp.start
+  flight[key] = b >= 1 ? target : ramp.start + delta * b * b * (3 - 2 * b)
+  const angle =
+    ramp.start * span + delta * ramp.duration * (integral(b) - integral(a))
+  return (
+    angle +
+    (dt > span
+      ? rotate(flight, key, input, limit, acceleration, braking, dt - span)
+      : 0)
+  )
 }
+const integral = (t) => t * t * t * (1 - 0.5 * t)
 
 // A single local rotation vector avoids imposing an order on simultaneous axes.
 // Two half turns give a midpoint heading for forward travel and clearance checks.
@@ -95,11 +137,10 @@ export function fly(aircraft, flight, dt, controls, floorAt) {
   if (!steps) return
   const seconds = dt / steps
   const s = flight.settings
-  const { pitch = 0, yaw = 0, boost = false } = controls
+  const { pitch = 0, yaw = 0, roll = 0, boost = false } = controls
   const { position, quaternion } = aircraft
   for (let i = 0; i < steps; i++) {
     const before = flight.distance
-    flight.update(seconds, boost)
     const x = rotate(
       flight,
       'pitchVelocity',
@@ -118,12 +159,22 @@ export function fly(aircraft, flight, dt, controls, floorAt) {
       s.yawDeceleration,
       seconds,
     )
-    const angle = axis.set(x, y, 0).length()
+    const z = rotate(
+      flight,
+      'rollVelocity',
+      roll,
+      s.rollRate,
+      s.rollAcceleration,
+      s.rollDeceleration,
+      seconds,
+    )
+    const angle = axis.set(x, y, z).length()
     if (angle) {
       halfTurn.setFromAxisAngle(axis.normalize(), MathUtils.degToRad(angle) / 2)
       quaternion.multiply(halfTurn)
     }
     forward.set(0, 0, -1).applyQuaternion(quaternion)
+    flight.update(seconds, boost, forward.y)
     position.addScaledVector(forward, flight.distance - before)
     if (angle) quaternion.multiply(halfTurn).normalize()
     position.y = Math.max(position.y, floorAt(position.x, -position.z))
@@ -134,9 +185,16 @@ export function flightInput() {
   const keys = new Set()
   window.addEventListener('keydown', (event) => {
     if (
-      ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(
-        event.code,
-      )
+      [
+        'KeyW',
+        'KeyS',
+        'KeyA',
+        'KeyD',
+        'KeyQ',
+        'KeyE',
+        'ShiftLeft',
+        'ShiftRight',
+      ].includes(event.code)
     )
       keys.add(event.code)
   })
@@ -149,6 +207,9 @@ export function flightInput() {
     },
     get yaw() {
       return Number(keys.has('KeyA')) - Number(keys.has('KeyD'))
+    },
+    get roll() {
+      return Number(keys.has('KeyQ')) - Number(keys.has('KeyE'))
     },
     get boost() {
       return keys.has('ShiftLeft') || keys.has('ShiftRight')

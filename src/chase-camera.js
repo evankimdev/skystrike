@@ -2,7 +2,9 @@ import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 
 // Model-local distances. The engine axis is at Y = -0.175, forward is -Z.
 export const chaseSettings = {
-  lagSeconds: 0.09,
+  lagSeconds: 0.22,
+  boomSeconds: 0.075,
+  response: 9,
   height: 10.1,
   distance: 36.2,
   targetOffset: new Vector3(0, 0, 0),
@@ -14,6 +16,9 @@ export class ChaseCamera {
   camera = new PerspectiveCamera(32, 1, 4, 42000)
   orientation = new Quaternion()
   previous = new Quaternion()
+  boom = new Quaternion()
+  priorFrame = new Quaternion()
+  maneuver = 0
   current = new Quaternion()
   pivot = new Vector3()
   initialized = false
@@ -40,29 +45,54 @@ export class ChaseCamera {
     const { height, distance, targetOffset, lagSeconds } = this.settings
     target.getWorldPosition(this.pivot)
     target.getWorldQuaternion(this.current)
+    this.priorFrame.copy(this.orientation)
     if (!this.initialized || dt === undefined || lagSeconds <= 0) {
+      this.boom.copy(this.current)
+      this.maneuver = 0
       this.orientation.copy(this.current)
       this.initialized = true
     } else if (dt > 0) {
-      // Exponential response with a moving target. Interpolate along the
-      // previous-to-current arc so low FPS doesn't shorten the trailing angle.
-      const t = dt / lagSeconds
-      const alpha = -Math.expm1(-t)
-      this.previous.slerp(this.current, 1 / alpha - 1 / t)
-      this.orientation.slerp(this.previous, alpha)
+      follow(this.orientation, this.previous, this.current, dt, lagSeconds)
+      follow(
+        this.boom,
+        this.priorFrame,
+        this.orientation,
+        dt,
+        this.settings.boomSeconds,
+      )
+      // Give the lower wing and tail extra screen room during combined turns.
+      const turn = MathUtils.smoothstep(
+        this.current.angleTo(this.boom),
+        0,
+        0.48,
+      )
+      this.maneuver +=
+        (turn - this.maneuver) * -Math.expm1(-dt * this.settings.response)
     }
     this.previous.copy(this.current)
-    // Follow translation immediately. Orbit and up share the smoothed frame,
-    // keeping the same projected aim point even through the poles.
+    // Filter the boom in pivot-relative space. Speed changes cannot drag the
+    // camera away from the aircraft or push it through the terrain.
     this.camera.position
       .set(0, height, distance)
-      .applyQuaternion(this.orientation)
+      .multiplyScalar(1 + 0.065 * this.maneuver)
+      .applyQuaternion(this.boom)
       .add(this.pivot)
+    this.camera.up.set(0, 1, 0).applyQuaternion(this.orientation)
     this.desiredFocus
       .copy(targetOffset)
       .applyQuaternion(this.orientation)
       .add(this.pivot)
-    this.camera.up.set(0, 1, 0).applyQuaternion(this.orientation)
+      .addScaledVector(this.camera.up, -1.15 * this.maneuver)
     this.camera.lookAt(this.desiredFocus)
   }
+}
+
+// Exponential response to a moving quaternion target, accounting for the
+// arc traversed during this frame rather than sampling only the end point.
+function follow(out, previous, current, dt, seconds) {
+  if (seconds <= 0) return out.copy(current)
+  const t = dt / seconds
+  const alpha = -Math.expm1(-t)
+  previous.slerp(current, 1 / alpha - 1 / t)
+  out.slerp(previous, alpha)
 }
