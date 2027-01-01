@@ -1,40 +1,55 @@
-import { AmbientLight, Color, DirectionalLight, Scene, WebGLRenderer } from 'three'
+import { MathUtils, Scene, WebGLRenderer } from 'three'
 import { loadAircraft } from './aircraft.js'
 import { ChaseCamera } from './chase-camera.js'
+import { alpine } from './maps/alpine/index.js'
 
+const params = new URLSearchParams(location.search)
+const quality = { low: params.get('quality') === 'low' }
 const canvas = document.querySelector('canvas')
-const renderer = new WebGLRenderer({ canvas, antialias: true })
+const renderer = new WebGLRenderer({ canvas, antialias: !quality.low })
+if (renderer.capabilities.maxTextureSize < 8192) quality.low = true
+renderer.shadowMap.enabled = !quality.low
 const scene = new Scene()
-scene.background = new Color(0xbac3cb)
-
-const sun = new DirectionalLight(0xfff4e3, 3.7)
-sun.position.set(-7, 7, 4)
-const bounce = new DirectionalLight(0xffefe0, 0.5)
-bounce.position.set(6, -6, -3)
-scene.add(bounce)
-scene.add(new AmbientLight(0xe6efff, 1.35), sun)
-
 const chase = new ChaseCamera()
 
 async function start() {
-  const aircraft = await loadAircraft()
+  const [aircraft, map] = await Promise.all([
+    loadAircraft(),
+    alpine(scene, quality),
+  ])
+  aircraft.position.copy(map.spawn)
+  aircraft.rotation.x = MathUtils.degToRad(map.pitch)
+  aircraft.traverse((part) => {
+    if (part.isMesh) part.castShadow = part.receiveShadow = !quality.low
+  })
   scene.add(aircraft)
   chase.update(aircraft)
 
-  // Static preview. Render on demand to keep GPU usage idle between changes.
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
-    renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, 2))
+    const ratio = Math.min(
+      devicePixelRatio,
+      quality.low ? 1 : 1.5,
+      Math.sqrt((quality.low ? 950000 : 3000000) / (width * height)),
+    )
+    renderer.setDrawingBufferSize(width, height, ratio)
     chase.resize(width / height)
+    map.update(chase.camera)
     renderer.render(scene, chase.camera)
   }
-
+  draw()
   new ResizeObserver(draw).observe(canvas)
   canvas.addEventListener('webglcontextrestored', draw)
+  if (params.has('benchmark')) {
+    const { benchmark } = await import('./benchmark.js')
+    benchmark(renderer, scene, chase.camera)
+  }
 }
 
-start().catch(error => {
+start().catch((error) => {
   console.error(error)
-  canvas.replaceWith('Unable to load the F-16C. Check the model file and reload.')
+  canvas.replaceWith(
+    'Unable to load SKYSTRIKE. Check the map and aircraft files and reload.',
+  )
 })

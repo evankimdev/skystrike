@@ -2,15 +2,15 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 
 // Model-local distances. The engine axis is at Y = -0.175, forward is -Z.
 export const chaseSettings = {
-  height: 1.45,
-  distance: 37.9,
-  targetOffset: new Vector3(0, 0.86, -3),
-  horizontalFov: 44, // degrees
-  screenY: 0.7, // fraction from the top
+  height: 10.1,
+  distance: 36.2,
+  targetOffset: new Vector3(0, 0, 0),
+  horizontalFov: 39.9, // degrees
+  screenY: 0.703, // fraction from the top
 }
 
 export class ChaseCamera {
-  camera = new PerspectiveCamera(32, 1, 0.1, 1000)
+  camera = new PerspectiveCamera(32, 1, 4, 42000)
   desiredPosition = new Vector3()
   desiredFocus = new Vector3()
 
@@ -21,9 +21,10 @@ export class ChaseCamera {
 
   resize(aspect) {
     const { horizontalFov, screenY } = this.settings
-    // Keep the same horizontal coverage as the viewport changes shape.
+    // On ultrawide screens reserve enough vertical space for the exhaust.
     const halfWidth = Math.tan(MathUtils.degToRad(horizontalFov) / 2)
-    this.camera.fov = MathUtils.radToDeg(2 * Math.atan(halfWidth / aspect))
+    const framingAspect = Math.min(aspect, 1.95)
+    this.camera.fov = MathUtils.radToDeg(2 * Math.atan(halfWidth / framingAspect))
     // Shift the optical center down without pitching the camera up.
     this.camera.setViewOffset(aspect, 1, 0, 0.5 - screenY, aspect, 1)
   }
