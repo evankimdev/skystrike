@@ -1,3 +1,4 @@
+import { mountHud } from './hud.js'
 import { MathUtils, Scene, WebGLRenderer } from 'three'
 import { loadAircraft } from './aircraft.js'
 import { ChaseCamera } from './chase-camera.js'
@@ -28,6 +29,7 @@ async function start() {
   scene.add(aircraft)
   const exhaust = attachExhaust(aircraft)
   const flight = new Flight()
+  const updateHud = mountHud()
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
@@ -58,7 +60,8 @@ async function start() {
     previous = time
     fly(aircraft, flight, dt, controls, map.floorAt)
     exhaust(dt, flight.boosting)
-    chase.update(aircraft)
+    updateHud(aircraft, flight)
+    chase.update(aircraft, dt)
     map.update(chase.camera, aircraft)
     renderer.render(scene, chase.camera)
     measure?.(time)

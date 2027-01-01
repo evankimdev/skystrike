@@ -1,8 +1,14 @@
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Quaternion, Vector3 } from 'three'
 
 // Speeds in m/s, acceleration in m/s². One fuel unit supplies a second of boost.
 export const flightSettings = {
-  pitchRate: 60, // degrees per second
+  // Angular limits in degrees/s, ramp rates in degrees/s².
+  pitchRate: 55,
+  pitchAcceleration: 185,
+  pitchDeceleration: 235,
+  yawRate: 42,
+  yawAcceleration: 145,
+  yawDeceleration: 195,
   cruiseSpeed: 235,
   maxBoostSpeed: 425,
   acceleration: 65,
@@ -17,6 +23,8 @@ export class Flight {
     this.speed = settings.cruiseSpeed
     this.fuel = settings.boostCapacity
     this.distance = 0
+    this.pitchVelocity = 0
+    this.yawVelocity = 0
     this.boosting = false
     this.depleted = false
   }
@@ -54,32 +62,82 @@ export class Flight {
 }
 
 const forward = new Vector3()
+const axis = new Vector3()
+const halfTurn = new Quaternion()
 
-// Short midpoint steps follow the arc even during acceleration and check
-// clearance at intervals of at most 3.55 m at the default maximum speed.
+// Return integrated degrees, splitting the ramp exactly at the rate limit.
+// A reversal brakes to zero first, then accelerates in the other direction.
+function rotate(flight, key, input, limit, acceleration, braking, dt) {
+  const initial = flight[key]
+  let rate = initial
+  let angle = 0
+  if (rate * input < 0) {
+    const stop = Math.abs(rate) / braking
+    if (stop < dt) {
+      angle = (rate * stop) / 2
+      dt -= stop
+      rate = 0
+    } else input = 0
+  }
+  const target = input * limit
+  const slope = input ? acceleration : braking
+  const ramp = Math.min(dt, Math.abs(target - rate) / slope)
+  const next =
+    ramp < dt ? target : rate + Math.sign(target - rate) * slope * ramp
+  flight[key] = next
+  return angle + (ramp * (rate + next)) / 2 + (dt - ramp) * target
+}
+
+// A single local rotation vector avoids imposing an order on simultaneous axes.
+// Two half turns give a midpoint heading for forward travel and clearance checks.
 export function fly(aircraft, flight, dt, controls, floorAt) {
-  const steps = Math.ceil(dt * 120)
+  const steps = Math.ceil(dt * 240)
   if (!steps) return
   const seconds = dt / steps
-  const halfAngle =
-    (MathUtils.degToRad(flight.settings.pitchRate) * controls.pitch * seconds) /
-    2
+  const s = flight.settings
+  const { pitch = 0, yaw = 0, boost = false } = controls
+  const { position, quaternion } = aircraft
   for (let i = 0; i < steps; i++) {
     const before = flight.distance
-    flight.update(seconds, controls.boost)
-    if (halfAngle) aircraft.rotateX(halfAngle)
-    forward.set(0, 0, -1).applyQuaternion(aircraft.quaternion)
-    const position = aircraft.position
+    flight.update(seconds, boost)
+    const x = rotate(
+      flight,
+      'pitchVelocity',
+      pitch,
+      s.pitchRate,
+      s.pitchAcceleration,
+      s.pitchDeceleration,
+      seconds,
+    )
+    const y = rotate(
+      flight,
+      'yawVelocity',
+      yaw,
+      s.yawRate,
+      s.yawAcceleration,
+      s.yawDeceleration,
+      seconds,
+    )
+    const angle = axis.set(x, y, 0).length()
+    if (angle) {
+      halfTurn.setFromAxisAngle(axis.normalize(), MathUtils.degToRad(angle) / 2)
+      quaternion.multiply(halfTurn)
+    }
+    forward.set(0, 0, -1).applyQuaternion(quaternion)
     position.addScaledVector(forward, flight.distance - before)
-    if (halfAngle) aircraft.rotateX(halfAngle)
-    position.y = Math.max(position.y, floorAt(-position.z))
+    if (angle) quaternion.multiply(halfTurn).normalize()
+    position.y = Math.max(position.y, floorAt(position.x, -position.z))
   }
 }
 
 export function flightInput() {
   const keys = new Set()
   window.addEventListener('keydown', (event) => {
-    if (['KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight'].includes(event.code))
+    if (
+      ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(
+        event.code,
+      )
+    )
       keys.add(event.code)
   })
   window.addEventListener('keyup', (event) => keys.delete(event.code))
@@ -88,6 +146,9 @@ export function flightInput() {
   return {
     get pitch() {
       return Number(keys.has('KeyS')) - Number(keys.has('KeyW'))
+    },
+    get yaw() {
+      return Number(keys.has('KeyA')) - Number(keys.has('KeyD'))
     },
     get boost() {
       return keys.has('ShiftLeft') || keys.has('ShiftRight')

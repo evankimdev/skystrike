@@ -1,4 +1,4 @@
-import { valleyDepth } from './route.js'
+import { valleyDepth, valleyEast } from './route.js'
 import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -37,7 +37,7 @@ export function forest(map, low) {
         const p =
           4 *
           (Math.floor((valleyDepth(D) + 4096) / 32) * 768 +
-            Math.floor((X + 12288) / 32))
+            Math.floor((valleyEast(X) + 12288) / 32))
         const r = pixels[p],
           g = pixels[p + 1],
           b = pixels[p + 2]

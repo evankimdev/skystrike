@@ -1,37 +1,47 @@
-// Mirror the unobstructed part of the valley at tile boundaries, before
-// the terminal ridge. Terrain, surface color and tree placement share this fold.
-export const start = -4096
-export const end = 18432
-export const period = 2 * (end - start)
-export function valleyDepth(d) {
-  return (
-    end - Math.abs(((((d - start) % period) + period) % period) - period / 2)
-  )
+// World coordinates are never moved. Reflect the original atlas at its
+// boundaries to continue flying beyond all four edges without a discontinuity.
+export const west = -12288
+export const south = -4096
+export const width = 24576
+export const length = 32768
+
+function fold(value, start, extent) {
+  const period = extent * 2
+  const offset = (((value - start) % period) + period) % period
+  return start + extent - Math.abs(offset - extent)
+}
+export const valleyDepth = (d) => fold(d, south, length)
+export const valleyEast = (x) => fold(x, west, width)
+
+export function terrainSampler(height) {
+  return (x, d) => height(valleyEast(x), valleyDepth(d))
 }
 
-// With pitch-only controls, X is constant. Precompute a conservative envelope
-// along that line using the vertices of both near terrain LODs. The 80 m
-// neighborhood covers the chase rig, the model and the 32 m low-quality cells.
-export function clearanceProfile(sample, x) {
-  const heights = new Float32Array((end - start) / 16 + 1)
-  for (let i = 0; i < heights.length; i++) {
-    const depth = start + i * 16
-    let top = 0
-    for (let dx = -48; dx <= 48; dx += 16) {
-      for (let dz = -80; dz <= 80; dz += 16) {
-        top = Math.max(top, sample(Math.round(x / 16) * 16 + dx, depth + dz))
-      }
-    }
-    heights[i] = top + 44
+// Each corner bounds the whole airframe, the 38 m chase boom and nearby
+// 32 m terrain cells. Interpolate the upper envelope to avoid stepping at
+// cell boundaries. Cache the four corners across the physics substeps.
+export function clearanceProfile(sample) {
+  function top(x, d) {
+    let peak = 0
+    for (let i = x - 112; i <= x + 112; i += 16)
+      for (let j = d - 112; j <= d + 112; j += 16)
+        peak = Math.max(peak, sample(i, j))
+    return peak + 44
   }
-  // Limit the slope of the safety floor without lowering any crest.
-  for (let i = 1; i < heights.length; i++)
-    heights[i] = Math.max(heights[i], heights[i - 1] - 8)
-  for (let i = heights.length - 2; i >= 0; i--)
-    heights[i] = Math.max(heights[i], heights[i + 1] - 8)
-  return (depth) => {
-    const row = (valleyDepth(depth) - start) / 16
-    const i = Math.min(Math.floor(row), heights.length - 2)
-    return heights[i] + (row - i) * (heights[i + 1] - heights[i])
+  let x0, d0, a, b, c, e
+  return (x, d) => {
+    const left = Math.floor(x / 32) * 32
+    const bottom = Math.floor(d / 32) * 32
+    if (left !== x0 || bottom !== d0) {
+      x0 = left
+      d0 = bottom
+      a = top(x0, d0)
+      b = top(x0 + 32, d0)
+      c = top(x0, d0 + 32)
+      e = top(x0 + 32, d0 + 32)
+    }
+    const u = (x - x0) / 32,
+      v = (d - d0) / 32
+    return (a + (b - a) * u) * (1 - v) + (c + (e - c) * u) * v
   }
 }

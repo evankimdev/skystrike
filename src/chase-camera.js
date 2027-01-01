@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 
 // Model-local distances. The engine axis is at Y = -0.175, forward is -Z.
 export const chaseSettings = {
+  lagSeconds: 0.09,
   height: 10.1,
   distance: 36.2,
   targetOffset: new Vector3(0, 0, 0),
@@ -12,7 +13,10 @@ export const chaseSettings = {
 export class ChaseCamera {
   camera = new PerspectiveCamera(32, 1, 4, 42000)
   orientation = new Quaternion()
-  desiredPosition = new Vector3()
+  previous = new Quaternion()
+  current = new Quaternion()
+  pivot = new Vector3()
+  initialized = false
   desiredFocus = new Vector3()
 
   constructor(settings = chaseSettings) {
@@ -32,15 +36,33 @@ export class ChaseCamera {
     this.camera.setViewOffset(aspect, 1, 0, 0.5 - screenY, aspect, 1)
   }
 
-  update(target) {
-    const { height, distance, targetOffset } = this.settings
-    target.localToWorld(this.desiredPosition.set(0, height, distance))
-    target.localToWorld(this.desiredFocus.copy(targetOffset))
-    // A world-up lookAt flips at the poles. Follow the aircraft's local
-    // up axis so the chase view remains continuous through an entire loop.
-    target.getWorldQuaternion(this.orientation)
+  update(target, dt) {
+    const { height, distance, targetOffset, lagSeconds } = this.settings
+    target.getWorldPosition(this.pivot)
+    target.getWorldQuaternion(this.current)
+    if (!this.initialized || dt === undefined || lagSeconds <= 0) {
+      this.orientation.copy(this.current)
+      this.initialized = true
+    } else if (dt > 0) {
+      // Exponential response with a moving target. Interpolate along the
+      // previous-to-current arc so low FPS doesn't shorten the trailing angle.
+      const t = dt / lagSeconds
+      const alpha = -Math.expm1(-t)
+      this.previous.slerp(this.current, 1 / alpha - 1 / t)
+      this.orientation.slerp(this.previous, alpha)
+    }
+    this.previous.copy(this.current)
+    // Follow translation immediately. Orbit and up share the smoothed frame,
+    // keeping the same projected aim point even through the poles.
+    this.camera.position
+      .set(0, height, distance)
+      .applyQuaternion(this.orientation)
+      .add(this.pivot)
+    this.desiredFocus
+      .copy(targetOffset)
+      .applyQuaternion(this.orientation)
+      .add(this.pivot)
     this.camera.up.set(0, 1, 0).applyQuaternion(this.orientation)
-    this.camera.position.copy(this.desiredPosition)
     this.camera.lookAt(this.desiredFocus)
   }
 }

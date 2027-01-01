@@ -1,4 +1,5 @@
-import { start, end, period } from './route.js'
+import { west, south, width, length } from './route.js'
+import { surfaceNoise } from './detail.js'
 import {
   ShaderMaterial,
   BackSide,
@@ -15,7 +16,7 @@ vec3 atmosphere(vec3 color) {
   float d = distance(world, cameraPosition);
   float mist = 1. - exp(-d * .000046 * (1.32 - .65 * smoothstep(0.,2400.,world.y)));
   vec3 air = mix(vec3(.28,.46,.68),vec3(.76,.86,.94),smoothstep(11000.,36000.,d));
-  return mix(color, air, mist);
+  return mix(mix(color, air, mist), vec3(.792,.878,.961),smoothstep(22000.,28500.,d));
 }
 float grain(vec2 p) {
   vec3 a = fract(p.xyx * vec3(.1031,.103,.0973));
@@ -29,28 +30,29 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
 }`
 
-export function terrainMaterial(map, backdrop = false) {
+export function terrainMaterial(map) {
   return new ShaderMaterial({
-    uniforms: { atlas: { value: map } },
-    vertexShader: `
-      varying vec3 world;
-      varying float depthNorth;
-      void main(){
-        depthNorth = -position.z;
-        world = (modelMatrix * vec4(position, 1.)).xyz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
-      }`,
+    uniforms: { atlas: { value: map }, detail: { value: surfaceNoise() } },
+    vertexShader,
     fragmentShader:
       haze +
       `
-    varying float depthNorth;
     uniform sampler2D atlas;
+    uniform sampler2D detail;
     void main(){
-      float d = ${backdrop ? 'depthNorth' : `${end}. - abs(mod(depthNorth - (${start}.),${period}.)-${period / 2}.)`};
-      vec2 uv = (vec2(world.x,d)+vec2(12292.,4100.))/vec2(24576.,32768.);
-      vec3 c = texture2D(atlas,uv).rgb;
+      vec2 coords = vec2(world.x,-world.z);
+      vec2 extent = vec2(${width}.,${length}.);
+      vec2 local = (coords - vec2(${west}.,${south}.)) / extent;
+      vec2 uv = 1. - abs(mod(local,2.) - 1.);
+      vec3 c = texture2D(atlas,uv+4./extent).rgb;
       c = (c-.26)*1.12+.26;
-      c *= 1.+grain(floor(vec2(world.x,d)*.53))*.15;
+      // Two rotated scales of mipmapped, world-anchored microrelief.
+      // Include elevation in the projection to break up steep rock faces.
+      vec2 p = coords + vec2(.23,.68)*world.y;
+      float coarse = texture2D(detail,p/121.).r-.5;
+      float fine = texture2D(detail,mat2(.8,.6,-.6,.8)*p/27.).r-.5;
+      float nearWeight = 1.-smoothstep(300.,4900.,distance(world,cameraPosition));
+      c *= 1. + (coarse*.83+fine*.52)*nearWeight + grain(floor(coords*.53))*.09;
       gl_FragColor = vec4(atmosphere(c),1.);
     }`,
   })
@@ -58,7 +60,7 @@ export function terrainMaterial(map, backdrop = false) {
 
 export function river() {
   const water = new Mesh(
-    new PlaneGeometry(3200, 65536),
+    new PlaneGeometry(65536, 65536),
     new ShaderMaterial({
       vertexShader,
       fragmentShader:
@@ -73,7 +75,6 @@ export function river() {
     }),
   )
   water.rotation.x = -Math.PI / 2
-  water.position.z = -8192
   return water
 }
 

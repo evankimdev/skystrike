@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Object3D, Vector3, MathUtils } from 'three'
 import { Flight, flightSettings } from '../src/flight.js'
 import { ChaseCamera } from '../src/chase-camera.js'
-import { valleyDepth } from '../src/maps/alpine/route.js'
+import { valleyDepth, valleyEast } from '../src/maps/alpine/route.js'
 
 const close = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-6, String(actual))
@@ -87,7 +87,9 @@ test('camera retains local position and aim over distance and viewport changes',
 
 test('valley sampling stays continuous across each turnaround', () => {
   for (let i = -4096; i <= 100000; i++) {
-    assert.ok(valleyDepth(i) >= -4096 && valleyDepth(i) <= 18432)
+    assert.ok(valleyDepth(i) >= -4096 && valleyDepth(i) <= 28672)
+    assert.ok(valleyEast(i) >= -12288 && valleyEast(i) <= 12288)
+    close(Math.abs(valleyEast(i + 1) - valleyEast(i)), 1)
     close(Math.abs(valleyDepth(i + 1) - valleyDepth(i)), 1)
   }
 })

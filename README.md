@@ -1,10 +1,14 @@
-# SKYSTRIKE · Step 3.2
+# SKYSTRIKE · Step 3.3
 
-Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a current WebGL 2 browser with DecompressionStream. Flight starts automatically at 235 m/s along the aircraft nose. Hold W to pitch down or S to pitch up. Release to hold the current attitude, including inverted flight. At the default 60 degrees per second a complete loop takes six seconds. The starting 12.4° attitude produces a gentle climb. At the terrain clearance limit the jet follows the valley floor without changing its pitch. Pull away from the ground to climb.
+Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
-Hold either Shift key for afterburner and release to coast back to cruise. A full tank supplies 8 seconds and takes 16 seconds to recharge. After depletion release Shift before activating again. Fuel is internal with no HUD. Hidden tabs pause simulation.
+- W pitches down and S pitches up. A yaws left and D yaws right. Combine them to steer around local axes. Releasing brakes rotation, then holds the resulting attitude, including inverted flight.
+- Either Shift key activates afterburner. A full charge lasts 8 seconds and recharges in 16 seconds. Release Shift after depletion before reactivating. Hidden tabs pause the simulation.
+- The radar is north-up. The compass measures the projected nose direction from north and holds the previous reading at vertical. Airspeed is in knots and altitude in feet above the river datum. Health, missiles and ammunition are static indicators. The reticle is visual only.
 
-Tune pitchRate (degrees per second) and the speed and boost values in `src/flight.js`. Speeds are in m/s and acceleration and deceleration in m/s². Boost capacity is measured in seconds and recharge rate in boost seconds per second. Run `node --test` to check timing, depletion, camera tracking and valley repetition.
+## Tuning
+
+Edit `flightSettings` in `src/flight.js`. The maximum pitch and yaw rates are 55 and 42 degrees/s. Pitch acceleration and braking are 185 and 235 degrees/s². Yaw acceleration and braking are 145 and 195 degrees/s². Cruise and boost speeds are 235 and 425 m/s. Acceleration and deceleration are 65 and 40 m/s². Capacity is 8 boost seconds and recharge is 0.5 boost seconds per second.
 
 GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then publishes `dist` to GitHub Pages. Set the Pages source to GitHub Actions. The workflow matches the case of the GitHub repository name. Local production builds default to `/skystrike/`. To test a different capitalization, use the same `--base` option for build and preview.
 
@@ -14,9 +18,9 @@ GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then pu
 
 ## Camera and maps
 
-Edit chaseSettings in src/chase-camera.js. Height, distance and targetOffset are aircraft-local. FOV is horizontal in degrees. screenY shifts the optical center. The map supplies an initial 12.4 degree nose-up pose so the camera sees the valley horizon while retaining the higher aircraft-relative view. The GLB remains unchanged.
+Edit `chaseSettings` in `src/chase-camera.js`. Local height, distance, focus offset, horizontal FOV and screenY control resting composition. The lag time constant is 0.09 s. The camera follows position immediately and smooths orientation along the shortest quaternion arc. The jet starts in a 12.4° climb.
 
-The alpine module returns spawn, pitch and update(camera). The aircraft rotates around local X and travels along local negative Z with a constant chase offset. The original 24.576 by 32.768 km map has a closed valley. For continuous straight flight, the open valley repeats in mirrored sections every 22.528 km with the terminal mountains rendered as a distant backdrop. The 2,048 m tiles adapt mesh spacing to distance, stitch edges and batch tree instances. Clouds, terrain shading and time of day are baked. Water is a shaded plane clipped by the channel.
+One world unit is one metre. The alpine map uses the full 24.576 by 32.768 km elevation atlas including the terminal mountains. Beyond the edges, both axes mirror continuously. The 2,048 m tiles adapt mesh spacing to distance, stitch edges and batch tree instances. Surface detail uses two scales of a mipmapped noise texture. Terrain shading and clouds remain baked. The terrain safety floor bounds nearby elevation samples in both axes, keeping the jet and chase camera clear without leveling the aircraft.
 
 ## Optional map generation
 
