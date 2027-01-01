@@ -1,4 +1,4 @@
-import { heading, feet, knots } from './instruments.js'
+import { heading, feet, knots, stores } from './instruments.js'
 import './hud.css'
 
 const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
@@ -64,9 +64,14 @@ export function mountHud() {
   </div>
   <div class="stores">
     <svg class="missiles" viewBox="0 0 110 38" aria-label="Four missiles">
-      ${[0, 1, 2, 3].map((i) => `<path class="missile filled" transform="translate(${13 + i * 28} 1)" d="M0 0L3 7V14L6 19V21L3 20V28L7 33V36L2 34H-2L-7 36V33L-3 28V20L-6 21V19L-3 14V7Z"/>`).join('')}
+      ${Array.from({ length: stores.missiles })
+        .map(
+          (_, i) =>
+            `<path class="missile filled" transform="translate(${13 + i * 28} 1)" d="M0 0L3 7V14L6 19V21L3 20V28L7 33V36L2 34H-2L-7 36V33L-3 28V20L-6 21V19L-3 14V7Z"/>`,
+        )
+        .join('')}
     </svg>
-    <div class="ammo"><svg viewBox="0 0 20 36" aria-label="Ammunition"><path d="M5 13Q5 5 10 0Q15 5 15 13ZM4 15H16L18 20V30H2V20ZM2 32H18V35H2Z"/></svg>480</div>
+    <div class="ammo"><svg viewBox="0 0 20 36" aria-label="Ammunition"><path d="M5 13Q5 5 10 0Q15 5 15 13ZM4 15H16L18 20V30H2V20ZM2 32H18V35H2Z"/></svg>${stores.ammo}</div>
   </div>`
   document.body.append(hud)
   const get = (id) => hud.querySelector('#' + id)
@@ -83,7 +88,8 @@ export function mountHud() {
     lastSpeed,
     lastFuel,
     lastAngle
-  return (aircraft, flight) => {
+  return (aircraft, flight, inside) => {
+    if (hud.hidden !== inside) hud.hidden = inside
     const v = knots(flight.speed),
       h = feet(aircraft.position.y)
     const fuel = flight.fuel / flight.settings.boostCapacity

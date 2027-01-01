@@ -1,4 +1,5 @@
-import { PerspectiveCamera, Quaternion } from 'three'
+import { Look, bindLook } from './look.js'
+import { Euler, PerspectiveCamera, Quaternion } from 'three'
 import { ChaseCamera } from './chase-camera.js'
 import { cockpitScene } from './cockpit.js'
 
@@ -6,29 +7,19 @@ export class Views {
   chase = new ChaseCamera()
   rear = new PerspectiveCamera(32, 1, 4, 42000)
   // Clip the coarse baked interior only in the world pass.
-  pilot = new PerspectiveCamera(81, 1, 1.8, 42000)
-  eye = new PerspectiveCamera(81, 1, 0.015, 4)
-  look = new Quaternion()
+  pilot = new PerspectiveCamera(73, 1, 1.8, 42000)
+  eye = new PerspectiveCamera(73, 1, 0.015, 4)
+  look = new Look()
+  orbit = new Quaternion()
+  angles = new Euler()
+  inverse = new Quaternion()
   camera = this.chase.camera
   cockpit = false
   back = false
 
-  constructor(jet) {
+  constructor(jet, canvas) {
     this.interior = cockpitScene(jet)
-    window.addEventListener('keydown', (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.code === 'KeyB') this.back = true
-      if (e.code === 'KeyC') this.cockpit = !this.cockpit
-    })
-    window.addEventListener('keyup', (e) => {
-      if (e.code === 'KeyB') this.back = false
-    })
-    window.addEventListener('blur', () => {
-      this.back = false
-    })
-    document.addEventListener('visibilitychange', () => {
-      this.back = false
-    })
+    bindLook(this, canvas)
   }
 
   resize(aspect) {
@@ -41,6 +32,7 @@ export class Views {
   }
 
   update(jet, dt) {
+    this.look.update(dt)
     this.chase.update(jet, dt)
     this.camera = this.cockpit
       ? this.pilot
@@ -49,16 +41,9 @@ export class Views {
         : this.chase.camera
     const cam = this.camera
     if (this.cockpit) {
-      // Aircraft-local eye and head pose. Lean around the ejection seat when looking aft.
       const eye = this.eye
-      eye.position.set(this.back ? 0.21 : 0, 0.92, this.back ? -4.1 : -3.98)
-      eye.rotation.set(
-        this.back ? -0.045 : -0.175,
-        this.back ? Math.PI + 0.32 : 0,
-        0,
-        'YXZ',
-      )
-      eye.quaternion.multiply(this.look)
+      eye.position.set(0, 0.92, -3.98)
+      eye.rotation.set(-0.36 + this.look.pitch, this.look.yaw, 0, 'YXZ')
       cam.position
         .copy(eye.position)
         .applyQuaternion(jet.quaternion)
@@ -75,6 +60,18 @@ export class Views {
         .add(jet.position)
       cam.up.set(0, 1, 0).applyQuaternion(jet.quaternion)
       cam.lookAt(jet.position)
+    } else if (this.look.yaw || this.look.pitch) {
+      // Rotate both boom and camera about the aircraft in chase coordinates.
+      this.inverse.copy(cam.quaternion).invert()
+      this.orbit.setFromEuler(
+        this.angles.set(this.look.pitch, this.look.yaw, 0, 'YXZ'),
+      )
+      cam.quaternion.multiply(this.orbit)
+      this.orbit.copy(cam.quaternion).multiply(this.inverse)
+      cam.position
+        .sub(jet.position)
+        .applyQuaternion(this.orbit)
+        .add(jet.position)
     }
   }
 

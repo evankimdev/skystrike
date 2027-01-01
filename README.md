@@ -1,9 +1,10 @@
-# SKYSTRIKE · Step 3.8
+# SKYSTRIKE · Step 3.9
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
 - W pitches down and S pitches up. A yaws left and D yaws right. Q rolls left and E rolls right. Combine them to steer around local axes. Releasing brakes rotation, then holds the resulting attitude, including inverted flight.
-- Press C to toggle cockpit view. Hold B in either mode to look back and release to return. B selects an external nose view in chase mode and an over-the-shoulder view in cockpit mode. The cockpit renders in aircraft-local coordinates with a separate depth pass. Its 3D controls and dial faces are illustrative. Read the live HUD for flight data.
+- Click to capture the pointer and press Escape to release. Hold the right mouse button to orbit or turn your head. Release to recenter.
+- Press C to toggle cockpit view. Hold B in either mode to look back and release to return. B selects an external nose view in chase mode and an over-the-shoulder view in cockpit mode. The cockpit renders in aircraft-local coordinates with a separate depth pass. B alternates shoulders. The glass carries heading, speed and altitude. The panel shows attitude, north-up radar, vertical speed in feet per minute, boost and inactive stores.
 - Either Shift key activates afterburner. A full charge lasts 8 seconds and recharges in 16 seconds. Release Shift after depletion before reactivating. Hidden tabs pause the simulation.
 - The radar is north-up. The compass measures the projected nose direction from north and holds the previous reading at vertical. Airspeed is in knots and altitude in feet above the river datum. Health, missiles and ammunition are static indicators. The reticle is visual only.
 

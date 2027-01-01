@@ -28,7 +28,8 @@ async function start() {
     if (part.isMesh) part.castShadow = part.receiveShadow = !quality.low
   })
   scene.add(aircraft)
-  const chase = new Views(aircraft)
+  const chase = new Views(aircraft, canvas)
+  renderer.compile(chase.interior.scene, chase.eye)
   const exhaust = attachExhaust(aircraft)
   const flight = new Flight()
   const updateHud = mountHud()
@@ -62,7 +63,8 @@ async function start() {
     previous = time
     fly(aircraft, flight, dt, controls, map.floorAt)
     exhaust(dt, flight.boosting)
-    updateHud(aircraft, flight)
+    updateHud(aircraft, flight, chase.cockpit)
+    if (chase.cockpit) chase.interior.update(aircraft, flight, dt)
     chase.update(aircraft, dt)
     map.update(chase.camera, aircraft, flight.speed, dt)
     chase.render(renderer, scene)
