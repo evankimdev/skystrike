@@ -1,11 +1,11 @@
-export function benchmark(renderer, scene, camera) {
+export function benchmark(renderer) {
   const samples = []
   const gl = renderer.getContext()
   const ext = gl.getExtension('WEBGL_debug_renderer_info')
-  function frame(time) {
-    renderer.render(scene, camera)
+  return function frame(time) {
+    if (samples.length >= 101) return
     samples.push(time)
-    if (samples.length < 101) return requestAnimationFrame(frame)
+    if (samples.length < 101) return
     const { calls, triangles } = renderer.info.render
     const deltas = samples
       .slice(11)
@@ -24,5 +24,4 @@ export function benchmark(renderer, scene, camera) {
       }),
     )
   }
-  requestAnimationFrame(frame)
 }

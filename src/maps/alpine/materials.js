@@ -1,3 +1,4 @@
+import { start, end, period } from './route.js'
 import {
   ShaderMaterial,
   BackSide,
@@ -28,19 +29,28 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
 }`
 
-export function terrainMaterial(map) {
+export function terrainMaterial(map, backdrop = false) {
   return new ShaderMaterial({
     uniforms: { atlas: { value: map } },
-    vertexShader,
+    vertexShader: `
+      varying vec3 world;
+      varying float depthNorth;
+      void main(){
+        depthNorth = -position.z;
+        world = (modelMatrix * vec4(position, 1.)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+      }`,
     fragmentShader:
       haze +
       `
+    varying float depthNorth;
     uniform sampler2D atlas;
     void main(){
-      vec2 uv = (vec2(world.x,-world.z)+vec2(12292.,4100.))/vec2(24576.,32768.);
+      float d = ${backdrop ? 'depthNorth' : `${end}. - abs(mod(depthNorth - (${start}.),${period}.)-${period / 2}.)`};
+      vec2 uv = (vec2(world.x,d)+vec2(12292.,4100.))/vec2(24576.,32768.);
       vec3 c = texture2D(atlas,uv).rgb;
       c = (c-.26)*1.12+.26;
-      c *= 1.+grain(floor(world.xz*.53))*.15;
+      c *= 1.+grain(floor(vec2(world.x,d)*.53))*.15;
       gl_FragColor = vec4(atmosphere(c),1.);
     }`,
   })
@@ -48,7 +58,7 @@ export function terrainMaterial(map) {
 
 export function river() {
   const water = new Mesh(
-    new PlaneGeometry(3200, 24576),
+    new PlaneGeometry(3200, 65536),
     new ShaderMaterial({
       vertexShader,
       fragmentShader:

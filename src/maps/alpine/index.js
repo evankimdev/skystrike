@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Mesh,
+  PlaneGeometry,
   TextureLoader,
   HemisphereLight,
   DirectionalLight,
@@ -11,6 +12,7 @@ import {
   Box3,
   Vector3,
 } from 'three'
+import { valleyDepth, clearanceProfile } from './route.js'
 import { forest } from './forest.js'
 import heightUrl from './height.bin?url'
 import landUrl from './land.webp'
@@ -82,7 +84,7 @@ function buildTile(x, d, step, sample, lod) {
 
 export async function alpine(scene, quality) {
   const loader = new TextureLoader()
-  const [sample, land, clouds] = await Promise.all([
+  const [height, land, clouds] = await Promise.all([
     elevation(),
     loader.loadAsync(quality.low ? lowLandUrl : landUrl),
     loader.loadAsync(quality.low ? lowCloudUrl : cloudUrl),
@@ -107,18 +109,59 @@ export async function alpine(scene, quality) {
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.normalBias = 0.018
   sun.shadow.bias = -0.00018
-  sun.shadow.autoUpdate = false
+  sun.shadow.autoUpdate = true
   sun.shadow.needsUpdate = true
   scene.add(sun.target)
-  scene.add(dome, river(), sun, new HemisphereLight(0xddeaff, 0x9b947e, 1.35))
+  const water = river()
+  scene.add(dome, water, sun, new HemisphereLight(0xddeaff, 0x9b947e, 1.35))
+  // Retain the original terminal range as a distant backdrop. Sink its
+  // front edge beneath the repeating valley to hide the intersection.
+  const spacing = quality.low ? 128 : 64
+  const ridge = new PlaneGeometry(
+    24576,
+    12288,
+    24576 / spacing,
+    12288 / spacing,
+  )
+  const vertices = ridge.attributes.position
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i),
+      d = 22528 + vertices.getY(i)
+    vertices.setXYZ(i, x, height(x, d) - Math.max(0, 18432 - d) * 1.8, -d)
+  }
+  const mountains = new Mesh(ridge, terrainMaterial(land, true))
+  const reverseRange = mountains.clone()
+  reverseRange.scale.z = -1
+  scene.add(mountains, reverseRange)
+  const sample = (x, d) => height(x, valleyDepth(d))
   const material = terrainMaterial(land)
   const plant = forest(land, quality.low)
   const tiles = new Map()
   const frustum = new Frustum()
   const bounds = new Box3()
-  function update(camera) {
-    camera.updateMatrixWorld()
+  let lastDepth = -Infinity
+  let lastAspect = 0
+  const lastLook = new Vector3()
+  const look = new Vector3()
+  const offset = sun.position.clone().sub(spawn)
+  function update(camera, aircraft) {
+    sun.target.position.copy(aircraft.position)
+    sun.position.copy(aircraft.position).add(offset)
+    reverseRange.position.z = mountains.position.z = aircraft.position.z
     dome.position.copy(camera.position)
+    water.position.z = camera.position.z
+    const depth = -camera.position.z
+    camera.getWorldDirection(look)
+    if (
+      Math.abs(depth - lastDepth) < 64 &&
+      camera.aspect === lastAspect &&
+      look.dot(lastLook) > 0.99996
+    )
+      return
+    lastLook.copy(look)
+    lastDepth = depth
+    lastAspect = camera.aspect
+    camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(
       new Matrix4().multiplyMatrices(
         camera.projectionMatrix,
@@ -132,13 +175,26 @@ export async function alpine(scene, quality) {
       )
       return (dist < 7600 ? 16 : dist < 15400 ? 32 : 64) * (quality.low ? 2 : 1)
     }
+    const first = Math.floor(depth / size) * size - 30720
+    for (const [key, tile] of tiles) {
+      if (tile.userData.depth < first || tile.userData.depth >= first + 63488) {
+        tile.traverse((node) => node.geometry.dispose())
+        scene.remove(tile)
+        tiles.delete(key)
+      }
+    }
     for (let x = -12288; x < 12288; x += size)
-      for (let d = -4096; d < 28672; d += size) {
+      for (let d = first; d < first + 63488; d += size) {
         const key = x + ',' + d
         const previous = tiles.get(key)
         bounds.min.set(x, -40, -d - size)
         bounds.max.set(x + size, 5600, -d)
+        // Keep recently seen tiles cached during loops, and prepare the
+        // edge of the next view before the camera actually reaches it.
+        bounds.expandByScalar(128 + Math.abs(d - depth) * 0.012)
         const visible = frustum.intersectsBox(bounds)
+        if (previous) previous.visible = visible
+        if (!visible) continue
         const step = lod(x, d)
         const nearby =
           Math.hypot(
@@ -153,21 +209,27 @@ export async function alpine(scene, quality) {
           lod(x, d - size),
           lod(x, d + size),
         ].join()
-        if (previous && (!visible || previous.name !== id)) {
+        if (previous && previous.name !== id) {
           previous.traverse((node) => node.geometry.dispose())
           scene.remove(previous)
           tiles.delete(key)
         }
-        if (!visible || tiles.has(key)) continue
+        if (tiles.has(key)) continue
         const tile = new Mesh(buildTile(x, d, step, sample, lod), material)
         if (nearby) {
           const trees = plant(x, d, tile.geometry, step)
           if (trees) tile.add(trees)
         }
+        tile.userData.depth = d
         tile.name = id
         tiles.set(key, tile)
         scene.add(tile)
       }
   }
-  return { update, spawn, pitch: 12.4 }
+  return {
+    update,
+    spawn,
+    pitch: 12.4,
+    floorAt: clearanceProfile(sample, spawn.x),
+  }
 }

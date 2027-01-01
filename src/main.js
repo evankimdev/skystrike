@@ -1,6 +1,8 @@
 import { MathUtils, Scene, WebGLRenderer } from 'three'
 import { loadAircraft } from './aircraft.js'
 import { ChaseCamera } from './chase-camera.js'
+import { attachExhaust } from './exhaust.js'
+import { Flight, flightInput, fly } from './flight.js'
 import { alpine } from './maps/alpine/index.js'
 
 const params = new URLSearchParams(location.search)
@@ -11,6 +13,7 @@ if (renderer.capabilities.maxTextureSize < 8192) quality.low = true
 renderer.shadowMap.enabled = !quality.low
 const scene = new Scene()
 const chase = new ChaseCamera()
+const controls = flightInput()
 
 async function start() {
   const [aircraft, map] = await Promise.all([
@@ -23,9 +26,10 @@ async function start() {
     if (part.isMesh) part.castShadow = part.receiveShadow = !quality.low
   })
   scene.add(aircraft)
-  chase.update(aircraft)
+  const exhaust = attachExhaust(aircraft)
+  const flight = new Flight()
 
-  function draw() {
+  function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
     const ratio = Math.min(
@@ -35,16 +39,30 @@ async function start() {
     )
     renderer.setDrawingBufferSize(width, height, ratio)
     chase.resize(width / height)
-    map.update(chase.camera)
-    renderer.render(scene, chase.camera)
   }
-  draw()
-  new ResizeObserver(draw).observe(canvas)
-  canvas.addEventListener('webglcontextrestored', draw)
+  resize()
+  new ResizeObserver(resize).observe(canvas)
+  let previous
+  let measure
   if (params.has('benchmark')) {
     const { benchmark } = await import('./benchmark.js')
-    benchmark(renderer, scene, chase.camera)
+    measure = benchmark(renderer)
   }
+  document.addEventListener('visibilitychange', () => {
+    previous = undefined
+  })
+  renderer.setAnimationLoop((time) => {
+    if (document.hidden) return
+    const dt =
+      previous === undefined ? 0 : Math.max(0, (time - previous) / 1000)
+    previous = time
+    fly(aircraft, flight, dt, controls, map.floorAt)
+    exhaust(dt, flight.boosting)
+    chase.update(aircraft)
+    map.update(chase.camera, aircraft)
+    renderer.render(scene, chase.camera)
+    measure?.(time)
+  })
 }
 
 start().catch((error) => {
