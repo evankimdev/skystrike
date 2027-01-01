@@ -24,6 +24,7 @@ export function mountHud() {
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
+  <div id="stall" hidden>STALL</div>
   <svg class="radar" viewBox="-115 -115 230 230" aria-label="Radar">
     <circle r="103" fill="#0c1e32" fill-opacity=".53" stroke="white" stroke-opacity=".75" stroke-width="1.5"/>
     <g fill="none" stroke="white" stroke-opacity=".19">
@@ -75,6 +76,7 @@ export function mountHud() {
   </div>`
   document.body.append(hud)
   const get = (id) => hud.querySelector('#' + id)
+  const stall = get('stall')
   const speed = get('speed'),
     altitude = get('altitude'),
     bearing = get('bearing'),
@@ -89,6 +91,7 @@ export function mountHud() {
     lastFuel,
     lastAngle
   return (aircraft, flight, inside) => {
+    if (stall.hidden === flight.stalled) stall.hidden = !flight.stalled
     if (hud.hidden !== inside) hud.hidden = inside
     const v = knots(flight.speed),
       h = feet(aircraft.position.y)

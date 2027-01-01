@@ -1,3 +1,4 @@
+import daylight from './daylight.glsl?raw'
 import zenithUrl from './zenith.png'
 import {
   TextureLoader,
@@ -68,7 +69,7 @@ export async function alpine(scene, quality) {
   )
   const updateStream = stream(scene, land, data, sample, config)
   const offset = sun.position.clone().sub(spawn)
-  function update(camera, aircraft, speed = 235, dt = 0) {
+  function update(camera, aircraft, speed = 235, dt = 0, velocity) {
     water.material.uniforms.seconds.value += dt
     sun.target.position.copy(aircraft.position)
     sun.position.copy(aircraft.position).add(offset)
@@ -79,11 +80,12 @@ export async function alpine(scene, quality) {
       0,
       Math.round(camera.position.z / size) * size,
     )
-    updateStream(camera, aircraft, speed)
+    updateStream(camera, aircraft, speed, velocity)
   }
   return {
     update,
     spawn,
+    skyTextures: { clouds, zenith, daylight },
     pitch: 12.4,
     floorAt: clearanceProfile(sample),
   }

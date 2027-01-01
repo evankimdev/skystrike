@@ -35,9 +35,9 @@ test('input ramps to individual limits and brakes without leveling', () => {
   assert.ok(flight.pitchVelocity > -35.75 && flight.pitchVelocity < -30)
   assert.ok(flight.yawVelocity < 25.2 && flight.yawVelocity > 20)
   fly(plane, flight, 0.4, {}, sky)
-  const held = plane.quaternion.clone()
+  const held = plane.up.clone().applyQuaternion(plane.quaternion).y
   fly(plane, flight, 3, {}, sky)
-  assert.ok(held.equals(plane.quaternion))
+  near(plane.up.clone().applyQuaternion(plane.quaternion).y, held)
 })
 
 test('pure yaw uses local up and reverses its world direction inverted', () => {
@@ -119,38 +119,48 @@ test('roll in either direction stays on the longitudinal axis through inversion 
   for (const sign of [-1, 1]) {
     const jet = new Object3D(),
       f = new Flight()
+    // Isolate local roll from the gravity-driven coordinated turn.
+    f.settings = { ...flightSettings, gravity: 0 }
     jet.rotateY(0.7).rotateX(0.8)
     const start = jet.quaternion.clone()
     const nose = new Vector3(0, 0, -1).applyQuaternion(start)
-    const ramp =
-      (1.5 * flightSettings.rollRate) / flightSettings.rollAcceleration
-    fly(jet, f, 180 / 88 + ramp / 2, { roll: sign }, sky)
-    near(jet.quaternion.angleTo(start), Math.PI)
-    fly(jet, f, 180 / 88, { roll: sign }, sky)
-    near(jet.quaternion.angleTo(start), 0)
+    for (let i = 0; i < 240 * 5; i++) {
+      fly(jet, f, 1 / 240, { roll: sign }, sky)
+      near(
+        new Vector3(0, 0, -1).applyQuaternion(jet.quaternion).distanceTo(nose),
+        0,
+      )
+      const angle = 88 * ((i + 1) / 240 - (0.75 * 88) / 248)
+      if (i > 240)
+        near(
+          jet.quaternion.angleTo(start),
+          Math.acos(Math.cos(MathUtils.degToRad(angle))),
+        )
+    }
     fly(jet, f, 1, {}, sky)
     const held = jet.quaternion.clone()
     fly(jet, f, 2, {}, sky)
     assert.ok(held.equals(jet.quaternion))
-    near(new Vector3(0, 0, -1).applyQuaternion(held).distanceTo(nose), 0)
   }
 })
 
-test('angle-dependent gravity during cruise and boost, bounded dives and level recovery', () => {
+test('climbs lose energy, dives gain it and boost retains angle dependence', () => {
   for (const boost of [false, true]) {
     const speeds = [-1, -0.5, 0, 0.5, 1].map((slope) => {
-      const f = new Flight()
-      f.update(7, boost, slope)
-      const v = f.speed
-      f.update(40, false, 0)
-      near(f.speed, 235, 0.001)
-      return v
+      const jet = new Object3D(),
+        f = new Flight()
+      jet.rotateX(Math.asin(slope))
+      fly(jet, f, 7, { boost }, sky)
+      near(f.speed, f.velocity.length())
+      return f.speed
     })
-    assert.ok(speeds.every((v, i) => i === 0 || v < speeds[i - 1]))
+    assert.ok(speeds.every((v, i) => !i || v < speeds[i - 1]))
     near(speeds[2], 235 * (boost ? 1.5 : 1), 0.4)
   }
-  const f = new Flight()
-  f.update(90, false, -1)
+  const f = new Flight(),
+    jet = new Object3D()
+  jet.rotateX(-Math.PI / 2)
+  fly(jet, f, 90, {}, sky)
   assert.ok(f.speed < flightSettings.maxSpeed)
 })
 

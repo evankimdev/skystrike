@@ -14,12 +14,19 @@ export const flightSettings = {
   rollDeceleration: 312,
   cruiseSpeed: 235,
   boostMultiplier: 1.5,
-  minSpeed: 145,
+  stallAngle: 19,
+  reattachAngle: 14,
+  separationDrag: 52,
+  sideDamping: 1.85,
+  liftSlope: 340, // acceleration per radian at cruise
+  maxLift: 90,
+  inducedDrag: 0.0017,
+  stalledAuthority: 0.55,
   maxSpeed: 410,
   gravity: 9.81,
-  drag: 0.00034,
+  drag: 0.00012,
   acceleration: 65,
-  deceleration: 40,
+  overspeedDrag: 0.28,
   boostCapacity: 8,
   rechargeRate: 0.5,
 }
@@ -30,6 +37,13 @@ export class Flight {
     this.speed = settings.cruiseSpeed
     this.fuel = settings.boostCapacity
     this.distance = 0
+    this.velocity = new Vector3()
+    this.initialized = false
+    this.stalled = false
+    this.alpha = 0
+    this.authority = 1
+    this.remainder = 0
+    this.verticalSpeed = 0
     this.pitchVelocity = 0
     this.yawVelocity = 0
     this.rollVelocity = 0
@@ -38,62 +52,129 @@ export class Flight {
     this.depleted = false
   }
 
-  // Thrust balances quadratic drag at trim. Limit available net thrust
-  // and braking, then project gravity onto the current flight path.
-  force(speed, target, boosting, climb) {
+  // Initialise once along the spawn heading. Subsequent rotations never
+  // overwrite momentum. The identity default also permits level bench tests.
+  update(dt, held, orientation = identity) {
     const s = this.settings
-    const gain = boosting ? 0.85 : 0.22
-    const thrust = s.drag * target * target + gain * (target - speed)
-    const drag = s.drag * speed * speed
-    const limit = speed < target ? s.acceleration : s.deceleration
-    return limit * Math.tanh((thrust - drag) / limit) - s.gravity * climb
-  }
-
-  // Fourth-order integration of speed and distance, including split
-  // frames when the afterburner runs out partway through a timestep.
-  advance(seconds, boosting, climb) {
-    const s = this.settings
-    const target = s.cruiseSpeed * (boosting ? s.boostMultiplier : 1)
-    const steps = Math.ceil(seconds * 120)
-    const dt = seconds / steps
-    for (let i = 0; i < steps; i++) {
-      const v = this.speed
-      const a = this.force(v, target, boosting, climb)
-      const b = this.force(v + (dt * a) / 2, target, boosting, climb)
-      const c = this.force(v + (dt * b) / 2, target, boosting, climb)
-      const d = this.force(v + dt * c, target, boosting, climb)
-      const next = v + (dt * (a + 2 * b + 2 * c + d)) / 6
-      this.speed = MathUtils.clamp(next, s.minSpeed, s.maxSpeed)
-      this.distance +=
-        dt *
-        (this.speed === next
-          ? v + (dt * (a + b + c)) / 6
-          : (v + this.speed) / 2)
+    forward.set(0, 0, -1).applyQuaternion(orientation)
+    right.set(1, 0, 0).applyQuaternion(orientation)
+    up.set(0, 1, 0).applyQuaternion(orientation)
+    if (!this.initialized) {
+      this.velocity.copy(forward).multiplyScalar(this.speed)
+      this.initialized = true
     }
-  }
-
-  update(dt, held, climb = 0) {
-    const s = this.settings
     if (!held) this.depleted = false
     const burn = held && !this.depleted ? Math.min(dt, this.fuel) : 0
     if (burn > 0) {
-      this.advance(burn, true, climb)
+      this.advance(burn, true)
       this.fuel -= burn
       if (this.fuel < 1e-9) {
         this.fuel = 0
-        // Require release before reignition to prevent rapid on/off cycling.
         this.depleted = true
       }
     }
     this.boosting = burn > 0 && !this.depleted
-    const coast = dt - burn
-    if (coast > 0) {
-      this.advance(coast, false, climb)
-      this.fuel = Math.min(s.boostCapacity, this.fuel + coast * s.rechargeRate)
+    if (dt > burn) {
+      this.advance(dt - burn, false)
+      this.fuel = Math.min(
+        s.boostCapacity,
+        this.fuel + (dt - burn) * s.rechargeRate,
+      )
     }
+  }
+
+  advance(duration, boost) {
+    const count = Math.ceil(duration * 240),
+      dt = duration / count
+    for (let i = 0; i < count; i++) {
+      const v = this.velocity
+      // Midpoint integration keeps lift perpendicular to travel without
+      // adding artificial energy on long turns.
+      this.forces(v, boost)
+      midpoint.copy(v).addScaledVector(accel, dt / 2)
+      this.forces(midpoint, boost)
+      v.addScaledVector(accel, dt).clampLength(0, this.settings.maxSpeed)
+      this.speed = v.length()
+      this.distance += midpoint.length() * dt
+      this.verticalSpeed = v.y
+      const angle = Math.abs(this.alpha)
+      const s = this.settings
+      this.stalled = angle >= (this.stalled ? s.reattachAngle : s.stallAngle)
+      const target = MathUtils.lerp(
+        1,
+        s.stalledAuthority,
+        MathUtils.smoothstep(angle, s.stallAngle - 1, s.stallAngle + 4),
+      )
+      this.authority += (target - this.authority) * -Math.expm1(-dt * 9)
+    }
+  }
+
+  forces(v, boost) {
+    const s = this.settings,
+      speed = v.length()
+    const along = forward.dot(v),
+      normal = -up.dot(v)
+    const alpha = Math.atan2(normal, along)
+    this.alpha = MathUtils.radToDeg(alpha)
+    const separation = MathUtils.smoothstep(
+      Math.abs(this.alpha),
+      s.stallAngle - 1,
+      s.stallAngle + 9,
+    )
+    const q = (speed / s.cruiseSpeed) ** 2
+    const trim = s.gravity * Math.min(q, 1) * Math.hypot(forward.x, forward.z)
+    const lift =
+      MathUtils.clamp(
+        trim + s.liftSlope * q * Math.sin(alpha),
+        -s.maxLift,
+        s.maxLift,
+      ) *
+      (1 - 0.92 * separation)
+    // Right cross travel points toward the wing's lifting side. The fin
+    // resists lateral slip. Drag dissipates energy even in reverse flow.
+    flow.copy(v).normalize()
+    liftAxis.crossVectors(right, flow)
+    const slip = right.dot(v)
+    const extra = Math.max(0, speed - s.cruiseSpeed)
+    const drag =
+      s.drag * speed * speed +
+      s.overspeedDrag * extra +
+      s.inducedDrag * (lift - trim) ** 2 +
+      q * separation * s.separationDrag
+    const target = s.cruiseSpeed * s.boostMultiplier
+    const cruiseThrust = s.drag * s.cruiseSpeed ** 2
+    const boostTrim =
+      s.drag * target ** 2 + s.overspeedDrag * (target - s.cruiseSpeed)
+    const thrust = boost
+      ? MathUtils.clamp(
+          boostTrim + 0.82 * (target - speed),
+          cruiseThrust,
+          cruiseThrust + s.acceleration,
+        )
+      : cruiseThrust + MathUtils.clamp((s.cruiseSpeed - speed) * 0.13, 0, 1.6)
+    accel
+      .copy(forward)
+      .multiplyScalar(thrust)
+      .addScaledVector(flow, -drag)
+      .addScaledVector(liftAxis, lift)
+      .addScaledVector(
+        right,
+        -s.sideDamping * slip * Math.min(1, speed / s.cruiseSpeed),
+      )
+    accel.y -= s.gravity
   }
 }
 
+const identity = new Quaternion()
+const right = new Vector3(),
+  up = new Vector3(),
+  flow = new Vector3(),
+  liftAxis = new Vector3()
+const accel = new Vector3(),
+  midpoint = new Vector3(),
+  previous = new Vector3()
+const vertical = new Vector3(0, 1, 0),
+  turn = new Quaternion()
 const forward = new Vector3()
 const axis = new Vector3()
 const halfTurn = new Quaternion()
@@ -133,14 +214,20 @@ const integral = (t) => t * t * t * (1 - 0.5 * t)
 // A single local rotation vector avoids imposing an order on simultaneous axes.
 // Two half turns give a midpoint heading for forward travel and clearance checks.
 export function fly(aircraft, flight, dt, controls, floorAt) {
-  const steps = Math.ceil(dt * 240)
+  // Accumulate fractional ticks so threshold crossings and control ramps
+  // run on the same timeline at different render rates.
+  const seconds = 1 / 240
+  flight.remainder += dt
+  const steps = Math.floor(flight.remainder * 240 + 1e-9)
   if (!steps) return
-  const seconds = dt / steps
+  flight.remainder -= steps * seconds
   const s = flight.settings
   const { pitch = 0, yaw = 0, roll = 0, boost = false } = controls
   const { position, quaternion } = aircraft
+  if (!flight.initialized) flight.update(0, boost, quaternion)
+  const startHeight = position.y
   for (let i = 0; i < steps; i++) {
-    const before = flight.distance
+    previous.copy(flight.velocity)
     const x = rotate(
       flight,
       'pitchVelocity',
@@ -168,17 +255,35 @@ export function fly(aircraft, flight, dt, controls, floorAt) {
       s.rollDeceleration,
       seconds,
     )
-    const angle = axis.set(x, y, z).length()
+    const angle = axis.set(x, y, z).length() * flight.authority
     if (angle) {
       halfTurn.setFromAxisAngle(axis.normalize(), MathUtils.degToRad(angle) / 2)
       quaternion.multiply(halfTurn)
     }
-    forward.set(0, 0, -1).applyQuaternion(quaternion)
-    flight.update(seconds, boost, forward.y)
-    position.addScaledVector(forward, flight.distance - before)
+    flight.update(seconds, boost, quaternion)
+    position
+      .addScaledVector(previous, seconds / 2)
+      .addScaledVector(flight.velocity, seconds / 2)
+    // Coordinate the nose with the banked trim lift, leaving bank and
+    // pitch untouched. Fade coordination in separated or vertical flow.
+    const bankRate =
+      ((right.y * s.gravity * Math.min(1, flight.speed / s.cruiseSpeed)) /
+        Math.max(s.cruiseSpeed, flight.speed)) *
+      Math.hypot(forward.x, forward.z) *
+      (1 - MathUtils.smoothstep(Math.abs(flight.alpha), 12, s.stallAngle))
+    if (Math.abs(bankRate) > 1e-10)
+      quaternion
+        .premultiply(turn.setFromAxisAngle(vertical, bankRate * seconds))
+        .normalize()
     if (angle) quaternion.multiply(halfTurn).normalize()
-    position.y = Math.max(position.y, floorAt(position.x, -position.z))
+    const floor = floorAt(position.x, -position.z)
+    if (position.y < floor) {
+      position.y = floor
+      flight.velocity.y = Math.max(0, flight.velocity.y)
+      flight.speed = flight.velocity.length()
+    }
   }
+  flight.verticalSpeed = (position.y - startHeight) / (steps * seconds)
 }
 
 export function flightInput() {

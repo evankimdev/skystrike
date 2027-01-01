@@ -1,5 +1,5 @@
 import { Look, bindLook } from './look.js'
-import { Euler, PerspectiveCamera, Quaternion } from 'three'
+import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { ChaseCamera } from './chase-camera.js'
 import { cockpitScene } from './cockpit.js'
 
@@ -11,14 +11,15 @@ export class Views {
   eye = new PerspectiveCamera(69, 1, 0.012, 80)
   look = new Look()
   orbit = new Quaternion()
-  angles = new Euler()
-  inverse = new Quaternion()
+  tilt = new Quaternion()
+  right = new Vector3()
+  orbitDirection = new Vector3()
   camera = this.chase.camera
   cockpit = false
   back = false
 
-  constructor(jet, canvas) {
-    this.interior = cockpitScene(jet)
+  constructor(jet, canvas, skyTextures) {
+    this.interior = cockpitScene(jet, skyTextures)
     bindLook(this, canvas)
   }
 
@@ -61,14 +62,27 @@ export class Views {
         .add(jet.position)
       cam.up.set(0, 1, 0).applyQuaternion(jet.quaternion)
       cam.lookAt(jet.position)
-    } else if (this.look.yaw || this.look.pitch) {
-      // Rotate both boom and camera about the aircraft in chase coordinates.
-      this.inverse.copy(cam.quaternion).invert()
-      this.orbit.setFromEuler(
-        this.angles.set(this.look.pitch, this.look.yaw, 0, 'YXZ'),
+    }
+    if (!this.cockpit && (this.look.yaw || this.look.pitch)) {
+      // Rotate position and aim by the same arc about the aircraft centre.
+      // Bound the elevation, including the resting boom angle, at the poles.
+      this.right.set(1, 0, 0).applyQuaternion(cam.quaternion)
+      const elevation = Math.asin(
+        MathUtils.clamp(
+          cam.getWorldDirection(this.orbitDirection).dot(cam.up),
+          -1,
+          1,
+        ),
       )
-      cam.quaternion.multiply(this.orbit)
-      this.orbit.copy(cam.quaternion).multiply(this.inverse)
+      const tilt = MathUtils.clamp(
+        this.look.pitch,
+        -1.56 - elevation,
+        1.56 - elevation,
+      )
+      this.orbit
+        .setFromAxisAngle(cam.up, this.look.yaw)
+        .multiply(this.tilt.setFromAxisAngle(this.right, tilt))
+      cam.quaternion.premultiply(this.orbit)
       cam.position
         .sub(jet.position)
         .applyQuaternion(this.orbit)

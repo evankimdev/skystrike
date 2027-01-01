@@ -1,3 +1,4 @@
+import { canopy } from './canopy.js'
 import {
   Scene,
   DirectionalLight,
@@ -9,7 +10,7 @@ import { avionics } from './avionics.js'
 
 // Share the GLB buffers and textures. Only one aircraft is drawn per frame.
 // The near pass stays in aircraft coordinates for precision far from spawn.
-export function cockpitScene(jet) {
+export function cockpitScene(jet, sky) {
   const model = jet.clone()
   model.position.set(0, 0, 0)
   model.quaternion.identity()
@@ -50,11 +51,16 @@ export function cockpitScene(jet) {
     child.castShadow = false
   }
   jet.getObjectByName('Tinted_canopy').castShadow = false
+  const reflect = canopy(model.getObjectByName('Canopy_Inside'), sky)
+  const instruments = avionics(model)
   return {
     scene,
     anchor,
     sun,
-    update: avionics(model),
+    update(jet, flight, dt) {
+      reflect(jet.quaternion)
+      instruments(jet, flight, dt)
+    },
     inverse: new Quaternion(),
     lightDirection: new Vector3(-16, 12, 3).setLength(3),
   }

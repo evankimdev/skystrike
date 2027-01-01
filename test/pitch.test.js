@@ -8,49 +8,35 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
 const openSky = () => -Infinity
-test('pitch loops close at 24, 30, 60 and 144 FPS in both directions', () => {
+test('pitch remains unrestricted under reduced stall authority at multiple frame rates', () => {
   for (const fps of [24, 30, 60, 144])
     for (const pitch of [-1, 1]) {
-      const plane = new Object3D()
-      const flight = new Flight({
-        ...flightSettings,
-        pitchRate: 60,
-        gravity: 0,
-      })
-      // Start at the rate limit to isolate the geometry of a complete loop.
-      flight.pitchVelocity = pitch * 60
-      for (let i = 0; i < 6 * fps; i++) {
-        fly(plane, flight, 1 / fps, { pitch }, openSky)
-        if (i + 1 === fps * 3) {
-          assert.ok(
-            Math.abs(plane.position.y - (pitch * 2 * 235) / (Math.PI / 3)) <
-              0.01,
-          )
-          assert.ok(
-            plane.up.clone().applyQuaternion(plane.quaternion).y < -0.9999,
-          )
-        }
+      const jet = new Object3D(),
+        f = new Flight()
+      let inverted = false,
+        loop = false
+      for (let i = 0; i < fps * 21; i++) {
+        fly(jet, f, 1 / fps, { pitch }, openSky)
+        const y = jet.up.clone().applyQuaternion(jet.quaternion).y
+        if (y < -0.99) inverted = true
+        if (inverted && y > 0.99) loop = true
       }
-      assert.ok(plane.position.length() < 1e-6)
-      assert.ok(Math.abs(plane.quaternion.w) > 0.999999)
+      assert.ok(loop)
+      assert.ok(Number.isFinite(f.speed))
     }
 })
 
-test('after braking, release preserves local pitch and boost travels along the nose', () => {
-  const plane = new Object3D()
-  const flight = new Flight({ ...flightSettings, pitchRate: 45 })
-  fly(plane, flight, 1, { pitch: -1 }, openSky)
-  fly(plane, flight, 0.6, {}, openSky)
-  assert.equal(flight.pitchVelocity, 0)
-  const q = plane.quaternion.clone()
-  const before = flight.distance
-  const origin = plane.position.clone()
-  fly(plane, flight, 2, { pitch: 0, boost: true }, openSky)
-  assert.ok(q.equals(plane.quaternion))
-  const expected = new Vector3(0, 0, before - flight.distance).applyQuaternion(
-    q,
-  )
-  assert.ok(plane.position.sub(origin).distanceTo(expected) < 1e-6)
+test('momentum lags the nose and release holds pitch', () => {
+  const jet = new Object3D(),
+    f = new Flight()
+  fly(jet, f, 0.8, { pitch: 1 }, openSky)
+  const forward = new Vector3(0, 0, -1).applyQuaternion(jet.quaternion)
+  assert.ok(f.velocity.y > 0 && f.velocity.y / f.speed < forward.y - 0.1)
+  fly(jet, f, 0.6, {}, openSky)
+  const q = jet.quaternion.clone()
+  fly(jet, f, 2, { boost: true }, openSky)
+  assert.equal(f.pitchVelocity, 0)
+  assert.ok(q.equals(jet.quaternion))
 })
 
 test('chase transform remains constant through vertical and inverted flight', () => {

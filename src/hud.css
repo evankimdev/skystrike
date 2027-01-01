@@ -181,3 +181,16 @@
     gap: 0.15em 0.34em;
   }
 }
+
+#stall {
+  position: absolute;
+  top: 33%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #420d0ed9;
+  color: #ffad64;
+  border: 1px solid currentColor;
+  font-size: clamp(16px, 1.7vw, 32px);
+  letter-spacing: .12em;
+  padding: .14em .55em;
+}

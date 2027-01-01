@@ -1,42 +1,75 @@
 import { MathUtils } from 'three'
 
 const headLimit = MathUtils.degToRad(140)
+const sensitivity = 0.003
 export class Look {
-  yaw = 0
-  pitch = 0
   side = -1
-  held = false
-  transition = null
+  constructor() {
+    this.reset()
+  }
 
   reset() {
-    this.yaw = this.pitch = 0
+    this.yaw = this.pitch = this.homeYaw = this.homePitch = 0
     this.transition = null
+    this.idle = Infinity
   }
+
   move(dx, dy, inside) {
-    if (!this.held) return
-    this.transition = null
-    this.yaw -= dx * 0.003
-    this.pitch = MathUtils.clamp(this.pitch - dy * 0.003, -1.55, 1.55)
+    if (!dx && !dy) return
+    // A mouse delta interrupts idle recentering. During a shoulder turn it
+    // adjusts the destination instead of snapping out of the animation.
+    const t = this.transition?.shoulder ? this.transition : null
+    let yaw = (t ? t.to : this.yaw) - dx * sensitivity
+    let pitch = (t ? t.up : this.pitch) - dy * sensitivity
     if (inside) {
-      this.yaw = MathUtils.clamp(this.yaw, -headLimit, headLimit)
-      this.pitch = MathUtils.clamp(this.pitch, -1.1, 1.75)
-    } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
+      yaw = MathUtils.clamp(yaw, -headLimit, headLimit)
+      pitch = MathUtils.clamp(pitch, -1.1, 1.75)
+    } else {
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+      pitch = MathUtils.clamp(pitch, -1.55, 1.55)
+    }
+    if (t) {
+      t.to = yaw
+      t.up = pitch
+    } else {
+      this.transition = null
+      this.yaw = yaw
+      this.pitch = pitch
+    }
+    this.idle = 0
   }
+
   turn(back) {
     if (back) this.side *= -1
+    this.homeYaw = back ? this.side * headLimit : 0
+    this.homePitch = back ? 0.24 : 0
+    this.center(true)
+  }
+
+  center(shoulder = false) {
+    this.idle = Infinity
     this.transition = {
       from: this.yaw,
       tilt: this.pitch,
-      to: back ? this.side * headLimit : 0,
-      up: back ? 0.24 : 0,
+      to: this.homeYaw,
+      up: this.homePitch,
       time: 0,
+      shoulder,
     }
   }
+
   update(dt) {
+    if (this.idle < 2) {
+      this.idle += dt
+      if (this.idle >= 2) {
+        dt = this.idle - 2
+        this.center()
+      }
+    }
     const t = this.transition
     if (!t) return
     t.time += dt
-    const f = MathUtils.smoothstep(t.time, 0, 0.24)
+    const f = MathUtils.smoothstep(t.time, 0, t.shoulder ? 0.24 : 0.48)
     this.yaw = MathUtils.lerp(t.from, t.to, f)
     this.pitch = MathUtils.lerp(t.tilt, t.up, f)
     if (f === 1) this.transition = null
@@ -46,28 +79,19 @@ export class Look {
 export function bindLook(view, canvas) {
   const look = view.look
   const locked = () => document.pointerLockElement === canvas
-  const release = () => {
-    look.held = false
-    if (!view.back) look.turn(false)
-  }
-  const clear = () => {
+  function clear() {
     view.back = false
-    release()
+    look.turn(false)
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
-  canvas.addEventListener('mousedown', (e) => {
+  canvas.addEventListener('mousedown', () => {
     if (!locked()) canvas.requestPointerLock?.()?.catch(() => {})
-    if (e.button === 2) look.held = true
-  })
-  window.addEventListener('mouseup', (e) => {
-    if (e.button === 2) release()
   })
   document.addEventListener('pointerlockchange', () => {
-    if (!locked()) release()
+    if (!locked()) look.center()
   })
   document.addEventListener('mousemove', (e) => {
-    if (locked() && !view.back)
-      look.move(e.movementX, e.movementY, view.cockpit)
+    if (locked()) look.move(e.movementX, e.movementY, view.cockpit)
   })
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
@@ -86,7 +110,8 @@ export function bindLook(view, canvas) {
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyB' && view.back) {
       view.back = false
-      look.turn(false)
+      if (view.cockpit) look.turn(false)
+      else look.reset()
     }
   })
   window.addEventListener('blur', clear)

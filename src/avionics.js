@@ -71,7 +71,7 @@ function panel(left, right, horizon, b, angle, bank, vs, f) {
   g.stroke(new Path2D('M-95 0 H-24 L0 15 L24 0 H95'))
   g.restore()
 }
-function symbology(g, v, h, b, pitch, bank) {
+function symbology(g, v, h, b, pitch, bank, stalled) {
   g.clearRect(0, 0, 1024, 1024)
   g.fillStyle = 'rgba(16,64,83,.31)'
   g.fillRect(0, 0, 1024, 1024)
@@ -81,19 +81,8 @@ function symbology(g, v, h, b, pitch, bank) {
   g.shadowColor = '#002e14'
   g.shadowBlur = 3
   g.lineWidth = 7
-  g.font = 'bold 81px monospace'
-  g.fillText(String(Math.round(b) % 360).padStart(3, '0') + '°', 0, -128)
-  g.font = 'bold 64px monospace'
-  g.fillText('KT', -331, -63)
-  g.fillText('FT', 331, -63)
-  g.font = 'bold 81px monospace'
-  g.fillText(v, -331, 31, 242)
-  g.fillText(h, 331, 31, 266)
-  circle(g, 38)
-  g.stroke(new Path2D('M-99 0H-38 M38 0H99 M0 38V71'))
-  g.beginPath()
-  g.rect(-204, -72, 408, 745)
-  g.clip()
+  // The GLB combiner triangles provide the only outer clip.
+  g.save()
   g.rotate(bank)
   g.font = 'bold 46px monospace'
   for (let mark = -90; mark <= 90; mark += 10) {
@@ -101,6 +90,31 @@ function symbology(g, v, h, b, pitch, bank) {
     if (Math.abs(y) < 66) continue
     g.fillRect(-92, y, 184, 6)
     g.fillText(mark, 151, y + 15)
+  }
+  g.restore()
+  // Give individual glyphs a contrasting outline at ladder crossings.
+  function label(text, x, y, width = 1024) {
+    g.strokeStyle = '#103721'
+    g.strokeText(text, x, y, width)
+    g.fillText(text, x, y, width)
+  }
+  g.font = 'bold 81px monospace'
+  label(String(Math.round(b) % 360).padStart(3, '0') + '°', 0, -128)
+  g.font = 'bold 64px monospace'
+  label('KT', -331, -63)
+  label('FT', 331, -63)
+  g.font = 'bold 81px monospace'
+  label(v, -331, 31, 242)
+  label(h, 331, 31, 266)
+  g.strokeStyle = g.fillStyle
+  circle(g, 38)
+  g.stroke(new Path2D('M-99 0H-38 M38 0H99 M0 38V71'))
+  if (stalled) {
+    g.fillStyle = '#420d0ee0'
+    g.fillRect(-195, 192, 390, 117)
+    g.fillStyle = '#ffad64'
+    g.font = 'bold 101px monospace'
+    g.fillText('STALL', 0, 285)
   }
   g.restore()
 }
@@ -149,7 +163,7 @@ export function avionics(model) {
     const pitch = T.MathUtils.radToDeg(attitude.x)
     const v = knots(flight.speed),
       h = feet(jet.position.y),
-      vs = feet(60 * flight.speed * Math.sin(attitude.x))
+      vs = feet(60 * flight.verticalSpeed)
     speed.rotation.z = (-v * Math.PI) / 500
     alt.rotation.z = (-h * Math.PI) / 500
     climb.rotation.z = (-vs * Math.PI) / 90000
@@ -167,7 +181,7 @@ export function avionics(model) {
     if (elapsed < 1 / 30) return
     elapsed %= 1 / 30
     panel(left.g, right.g, horizon.g, bearing, pitch, attitude.z, vs, flight)
-    symbology(hud.g, v, h, bearing, pitch, attitude.z)
+    symbology(hud.g, v, h, bearing, pitch, attitude.z, flight.stalled)
     left.map.needsUpdate =
       right.map.needsUpdate =
       horizon.map.needsUpdate =

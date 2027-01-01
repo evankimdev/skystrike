@@ -1,11 +1,11 @@
-# SKYSTRIKE · Steps 3.10B and 4.2
+# SKYSTRIKE · Step 4.1 flight update
 
 The runtime loads `F16C_Block50_Interior.glb`. The original `F16C_Block50.glb` is retained as a backup outside the production bundle. Cockpit rendering shares the upgraded geometry with the exterior and uses the Pilot_Eye anchor. The two MFDs, combiner and attitude card use live textures. The needles, heading card, throttle and stick rotate about their supplied pivots. Gauge scales are approximate.
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
-- W pitches down and S pitches up. A yaws left and D yaws right. Q rolls left and E rolls right. Combine them to steer around local axes. Releasing brakes rotation, then holds the resulting attitude, including inverted flight.
-- Click to capture the pointer and press Escape to release. Hold the right mouse button to orbit or turn your head. Release to recenter.
+- W pitches down and S pitches up. A yaws left and D yaws right. Q rolls left and E rolls right. Combine them to steer around local axes. Releasing brakes manual rotation. A bank redirects lift and turns the aircraft. Inverted flight needs compensation.
+- Click to capture the pointer and press Escape to release. Move the mouse to orbit or turn your head, including while holding B. After two idle seconds the camera eases back over 0.48 seconds. B and C reset mouse offsets.
 - Press C to toggle cockpit view. Hold B in either mode to look back and release to return. B selects an external nose view in chase mode and an over-the-shoulder view in cockpit mode. The cockpit renders in aircraft-local coordinates with a separate depth pass. B alternates shoulders. The glass carries heading, speed and altitude. The panel shows attitude, north-up radar, vertical speed in feet per minute, boost and inactive stores.
 - Either Shift key activates afterburner. A full charge lasts 8 seconds and recharges in 16 seconds. Release Shift after depletion before reactivating. Hidden tabs pause the simulation.
 - The radar is north-up. The compass measures the projected nose direction from north and holds the previous reading at vertical. Airspeed is in knots and altitude in feet above the river datum. Health, missiles and ammunition are static indicators. The reticle is visual only.
@@ -20,7 +20,11 @@ Edit `flightSettings` in `src/flight.js`. Each axis has its own rate limit and s
 | Yaw | 25.2 | 72 | 90 |
 | Roll | 88 | 248 | 312 |
 
-Level cruise is 235 m/s and afterburner targets 1.5× cruise (352.5 m/s). Thrust compensates for quadratic drag (0.00034 per metre). Net engine acceleration and braking are limited to 65 and 40 m/s² before applying gravity along the nose (9.81 m/s²). Speed stays within 145–410 m/s. Capacity is 8 boost seconds and recharge is 0.5 boost seconds per second.
+World velocity is integrated at 240 Hz. Gravity acts downward at 9.81 m/s². At 235 m/s the trimmed wing supports level flight. Lift slope is 340 m/s² per radian at cruise with a 90 m/s² limit. Drag includes a quadratic term (0.00012 per metre), extra drag above cruise, maneuver drag and separated-flow drag. There is no minimum airspeed. The safety cap is 410 m/s. The existing terrain floor removes downward velocity on contact.
+
+Afterburner adds up to 65 m/s² of thrust and targets 352.5 m/s in level flight. Capacity is 8 seconds and recharge is 0.5 seconds per second.
+
+STALL appears at 19° absolute angle of attack and clears below 14°. Deep separation leaves 55% control authority. Reduce the angle between the nose and the flight path, then regain airspeed before pulling up. For a nose-high stall use W to lower the nose. The simulation never forces a recovery attitude.
 
 GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then publishes `dist` to GitHub Pages. Set the Pages source to GitHub Actions. The workflow matches the case of the GitHub repository name. Local production builds default to `/skystrike/`. To test a different capitalization, use the same `--base` option for build and preview.
 

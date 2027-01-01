@@ -79,7 +79,13 @@ export function stream(scene, land, data, sample, config) {
   const batches = Array.from({ length: 5 }, (_, i) =>
     batch(scene, material, size, 8 << i, (radius * 2 + 1) ** 2),
   )
-  const trees = forest(scene, land, sample, config, pineMaterial(config.forestRange))
+  const trees = forest(
+    scene,
+    land,
+    sample,
+    config,
+    pineMaterial(config.forestRange),
+  )
   const active = new Map()
   const bounds = new Box3()
   const frustum = new Frustum(),
@@ -88,15 +94,13 @@ export function stream(scene, land, data, sample, config) {
     last = new Vector3(Infinity, 0, 0)
   let epoch = 0
 
-  return (camera, aircraft, speed) => {
+  return (camera, aircraft, speed, velocity) => {
     const eye = camera.position
     const altitude = Math.max(0, eye.y - 2600)
     material.uniforms.altitude.value = altitude
-    ahead
-      .set(0, 0, -1)
-      .applyQuaternion(aircraft.quaternion)
-      .multiplyScalar(speed * config.lookAheadSeconds)
-      .add(aircraft.position)
+    if (velocity) ahead.copy(velocity)
+    else ahead.set(0, 0, -speed).applyQuaternion(aircraft.quaternion)
+    ahead.multiplyScalar(config.lookAheadSeconds).add(aircraft.position)
     // Stream a complete ring independent of the view. Only the visible
     // subset is submitted. Renew the ring before entering the next chunk.
     if (eye.distanceToSquared(last) > 64 * 64) {
