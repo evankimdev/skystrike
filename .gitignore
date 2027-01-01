@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.zip
+.vite/
+coverage/
+*.log
+.DS_Store
+__pycache__/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local preview exports
+/*_preview.jpg
+/SKYSTRIKE-preview.png
