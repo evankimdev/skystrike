@@ -1,4 +1,4 @@
-# SKYSTRIKE · Step 3.3
+# SKYSTRIKE · Step 3.4
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
@@ -20,7 +20,25 @@ GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then pu
 
 Edit `chaseSettings` in `src/chase-camera.js`. Local height, distance, focus offset, horizontal FOV and screenY control resting composition. The lag time constant is 0.09 s. The camera follows position immediately and smooths orientation along the shortest quaternion arc. The jet starts in a 12.4° climb.
 
-One world unit is one metre. The alpine map uses the full 24.576 by 32.768 km elevation atlas including the terminal mountains. Beyond the edges, both axes mirror continuously. The 2,048 m tiles adapt mesh spacing to distance, stitch edges and batch tree instances. Surface detail uses two scales of a mipmapped noise texture. Terrain shading and clouds remain baked. The terrain safety floor bounds nearby elevation samples in both axes, keeping the jet and chase camera clear without leveling the aircraft.
+One world unit is one metre. The alpine map uses the full 24.576 by 32.768 km elevation atlas including the terminal mountains. Beyond the edges, both axes mirror continuously. The original compressed height grid and terrain color atlas remain resident. Chunk streaming manages world coverage, mesh instances and trees locally without requests during flight. Five shared grids use 8, 16, 32, 64 and 128 m spacing. The 8 m grid interpolates the original 16 m samples with small surface relief. A shared vertex shader collapses edges to the next lattice before switching grids. The existing CPU clearance sampler still uses the original heights.
+
+### Terrain tuning
+
+Edit `graphics` and its low preset in `src/maps/alpine/streaming.js`. Reload after changing settings.
+
+| Setting | Default | Low |
+| --- | --- | --- |
+| chunkSize in m (multiples of 128, minimum 512) | 1024 | 1024 |
+| renderDistance in m | 30000 | 30000 |
+| lodEnds in m, ascending | 1200 / 4300 / 10000 / 20500 | 0 / 2200 / 6500 / 15000 |
+| textureSize in texels, power of two | 512 | 256 |
+| anisotropy | 4 | 2 |
+| vegetationDensity multiplier | 1 | 0.42 |
+| forestRange in m | 6600 | 4300 |
+| lookAheadSeconds | 4 | 4 |
+| uploadsPerFrame for new tree chunks | 2 | 1 |
+
+Keep the horizon beyond the existing 28.5 km haze cutoff. Altitude above 2600 m increases the distance used for detail selection. The four-second prediction covers 940 m at cruise and 1700 m under full boost. Terrain geometry is always available in all directions. Forest generation uses a distance and visibility queue, with a 1.5 ms soft budget checked between chunks. Forest instances fade with distance. The material uses the baked atlas for global color and locally generated tiled height and normal variation for near detail.
 
 ## Optional map generation
 

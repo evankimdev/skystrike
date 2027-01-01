@@ -1,15 +1,14 @@
 import {
   DataTexture,
-  RedFormat,
+  RGBAFormat,
   RepeatWrapping,
   LinearFilter,
   LinearMipmapLinearFilter,
 } from 'three'
 
 // Periodic value noise with a directional difference for sun-facing facets.
-// Only the final single-channel 256² texture is retained.
-export function surfaceNoise() {
-  const size = 256
+// Pack height, tangent normal and fine mineral variation into one mip chain.
+export function surfaceNoise(size, anisotropy) {
   const field = new Float32Array(size * size)
   let seed = 129
   for (let n = 8; n <= size; n *= 2) {
@@ -32,12 +31,18 @@ export function surfaceNoise() {
           ((1 - a) * grid[row + i] + a * grid[row + next]) * b
       }
   }
-  const pixels = new Uint8Array(field.length)
+  const pixels = new Uint8Array(field.length * 4)
   for (let i = 0; i < field.length; i++) {
-    const slope = field[i] - field[i % size === 0 ? i + size - 1 : i - 1]
-    pixels[i] = Math.min(255, Math.max(0, 128 + field[i] * 48 + slope * 60))
+    const dx = field[i] - field[i % size === 0 ? i + size - 1 : i - 1]
+    const dy = field[i] - field[(i + field.length - size) % field.length]
+    const scale = 115 / Math.sqrt(1 + dx * dx + dy * dy)
+    pixels[i * 4] = Math.min(255, Math.max(0, 128 + field[i] * 58))
+    pixels[i * 4 + 1] = 128 + dx * scale
+    pixels[i * 4 + 2] = 128 + dy * scale
+    pixels[i * 4 + 3] = Math.min(255, Math.max(0, 128 + 78 * (dx - dy)))
   }
-  const texture = new DataTexture(pixels, size, size, RedFormat)
+  const texture = new DataTexture(pixels, size, size, RGBAFormat)
+  texture.anisotropy = anisotropy
   texture.wrapS = texture.wrapT = RepeatWrapping
   texture.generateMipmaps = true
   texture.minFilter = LinearMipmapLinearFilter
