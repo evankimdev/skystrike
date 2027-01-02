@@ -1,7 +1,8 @@
 import { Box3, Quaternion, Ray, Vector3 } from 'three'
 
 export const rules = {
-  bots: 3,
+  bots: 5,
+  botClearances: [300, 750, 1500, 480, 1050, 1250],
   health: 100,
   ammo: 480,
   missiles: 4,
@@ -17,7 +18,7 @@ export const rules = {
   missileSpeed: 426,
   missileTurn: 0.72,
   seekerCone: 38,
-  flareCooldown: 10,
+  flareCharges: 6,
   flareChance: 0.68,
   missileLife: 10,
   blastRadius: 24,
@@ -111,7 +112,7 @@ export function fresh(s) {
     gun: 0,
     launch: 0,
     flash: 0,
-    flare: 0,
+    flares: s.flareCharges,
     target: null,
     lock: 0,
     burst: 0,

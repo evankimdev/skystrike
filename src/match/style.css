@@ -140,13 +140,9 @@
   font-size: clamp(10px, 1vw, 14px);
   white-space: pre;
 }
-#counter meter {
-  width: 100%;
-  display: block;
-  accent-color: #64e4fa;
-}
-#counter meter::-webkit-meter-optimum-value {
-  background: #64e4fa;
+#counter span {
+  color: #64e4fa;
+  font-variant-numeric: tabular-nums;
 }
 #board,
 #warning {

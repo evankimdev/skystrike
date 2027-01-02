@@ -41,29 +41,52 @@ export function pilot(a, game, dt) {
   let shoot = false,
     launch = false
   const opening = a.age < s.spawnLookahead
+  const ground = Math.max(0, game.height(pos.x, -pos.z))
+  const clearance = s.botClearances[(a.id - 1) % s.botClearances.length]
+  const band =
+    ground +
+    clearance +
+    Math.min(170, clearance * 0.25) * Math.sin(a.age * 0.28 + a.id * 2)
+  const correction = MathUtils.clamp((band - pos.y) / 900, -0.55, 0.46)
+  if (!opening) desired.y = correction
   if (target && !opening) {
     const range = pos.distanceTo(target.jet.position)
     if (range < 165 && !a.breakTime) a.breakTime = 2.7
+    let burst = false
     for (const r of game.shots.pool) {
       if (
         r.life > 0 &&
         r.target === a &&
         r.pos.distanceToSquared(pos) < 430 ** 2
-      )
+      ) {
+        // One defensive decision per incoming missile, even if diversion fails.
+        if (!r.countered) {
+          r.countered = true
+          burst = true
+        }
         a.evade = 1.3
+      }
     }
     if (a.evade > 0) {
-      if (game.incoming(a)) game.deploy(a)
+      if (burst) game.deploy(a)
       desired.copy(right).multiplyScalar(a.id % 2 ? 1 : -1)
-      desired.y = 0.44
+      desired.y = pos.y > band && pos.y - ground > 400 ? -0.38 : 0.38
     } else if (a.breakTime > 0) {
-      desired.y = 0.2
+      desired.y = correction
     } else {
       desired
         .subVectors(target.jet.position, pos)
         .addScaledVector(target.velocity, range / s.gunSpeed)
         .normalize()
       const aligned = desired.dot(forward)
+      // Pursue directly for a firing pass. Recover the preferred clearance
+      // during repositioning, long chases and climbs far above the fight.
+      const recovery = Math.max(
+        0.65 * MathUtils.smoothstep(range, 650, 1900),
+        0.65 * (1 - MathUtils.smoothstep(aligned, 0.3, 0.96)),
+        MathUtils.smoothstep(pos.y - band, 700, 1800),
+      )
+      desired.y = MathUtils.lerp(desired.y, correction, recovery)
       if (
         a.age > 5 &&
         range < s.botRange &&
@@ -82,18 +105,27 @@ export function pilot(a, game, dt) {
         a.age > a.nextLaunch
     }
   }
-  // Sample both the current and intended paths before committing to a turn.
-  let high = game.height(pos.x, -pos.z)
-  for (const d of [110, 260, 460, 680])
-    for (const path of [forward, desired]) {
-      high = Math.max(
-        high,
-        game.height(pos.x + path.x * d, -pos.z - path.z * d),
-      )
-    }
-  if (high + 140 > pos.y)
-    desired.y = Math.max(desired.y, Math.min(2, (high + 180 - pos.y) / 260))
+  // Check the path through the turn and reserve pull-up room for dives.
   desired.normalize()
+  let climb = -0.68
+  const reserve = 150 + Math.max(0, -a.velocity.y) * 0.9
+  for (const path of [forward, desired]) {
+    const len = Math.max(0.01, Math.hypot(path.x, path.z))
+    for (let d = 80; d <= 1120; d += 80) {
+      const terrain = game.height(
+        pos.x + (path.x * d) / len,
+        -pos.z - (path.z * d) / len,
+      )
+      const slope = (terrain + reserve - pos.y) / Math.max(100, d - 160)
+      climb = Math.max(climb, slope)
+    }
+  }
+  const minPitch = climb / Math.hypot(1, climb)
+  if (desired.y < minPitch) {
+    desired.y = 0
+    desired.normalize().multiplyScalar(Math.sqrt(1 - minPitch * minPitch))
+    desired.y = minPitch
+  }
   goal.setFromRotationMatrix(basis.lookAt(origin, desired, up))
   const bank = MathUtils.clamp(-right.dot(desired) * 1.2, -1, 1)
   goal.multiply(roll.setFromAxisAngle(back, bank))

@@ -76,7 +76,9 @@ export function applyInput(a, data) {
   })
   if (!a.dead) {
     a.input.launch ||= launch === true
-    a.input.flare ||= flare === true
+    // Retain separate key presses even when several packets arrive in one tick.
+    if (Number.isInteger(flare) && flare > 0)
+      a.input.flare = Math.min(a.flares, (a.input.flare || 0) + flare)
   }
 }
 const telemetry = [
@@ -96,7 +98,7 @@ const fields = [
   'kills',
   'deaths',
   'flash',
-  'flare',
+  'flares',
   'lock',
   'launch',
   'generation',

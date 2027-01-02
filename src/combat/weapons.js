@@ -77,6 +77,7 @@ export class Rounds {
     if (missile) {
       r.life = s.missileLife
       r.target = a.target
+      r.countered = false
       r.generation = r.target.generation
       r.speed = Math.min(s.missileSpeed, Math.max(180, a.velocity.length()))
       r.dir

@@ -1,6 +1,7 @@
 import { session } from './match/session.js'
 import { mountHud } from './hud.js'
 import { MathUtils, Scene, WebGLRenderer } from 'three'
+import { rules } from './combat/rules.js'
 import { Combat } from './combat/game.js'
 import { effects } from './combat/effects.js'
 import { combatInput } from './combat/audio.js'
@@ -37,7 +38,7 @@ async function start() {
   renderer.compile(chase.interior.scene, chase.eye)
   const exhaust = attachExhaust(aircraft)
   const sound = combatInput(canvas)
-  const bots = Number(params.get('bots') ?? 3)
+  const bots = Number(params.get('bots') ?? rules.bots)
   const game = new Combat(aircraft, map.height, undefined, {
     bots: 6,
   })
@@ -46,7 +47,7 @@ async function start() {
   const match = session(
     game,
     sound,
-    Number.isInteger(bots) ? MathUtils.clamp(bots, 0, 6) : 3,
+    Number.isInteger(bots) ? MathUtils.clamp(bots, 0, 6) : rules.bots,
     chase,
   )
   for (const a of game.actors.slice(1)) a.inactive = true
@@ -79,7 +80,10 @@ async function start() {
       previous === undefined ? 0 : Math.max(0, (time - previous) / 1000)
     previous = time
     Object.assign(sound.input, controls)
-    if (game.player.dead) sound.input.launch = sound.input.flare = false
+    if (game.player.dead) {
+      sound.input.launch = false
+      sound.input.flare = 0
+    }
     match.update(dt)
     const flight = game.flight
     flight.combat = game

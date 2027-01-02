@@ -70,8 +70,8 @@ export class Combat {
     }
   }
   deploy(a, random = Math.random) {
-    if (a.dead || a.flare > 1e-8) return false
-    a.flare = this.settings.flareCooldown
+    if (a.dead || a.flares <= 0) return false
+    a.flares--
     for (const r of this.shots.pool) {
       if (
         r.life <= 0 ||
@@ -117,12 +117,14 @@ export class Combat {
     while (this.feed.at(-1)?.life <= 0) this.feed.pop()
     for (const a of this.actors) {
       a.previous.copy(a.jet.position)
-      a.flare = Math.max(0, a.flare - dt)
       if (a.dead) {
-        if (a.input) a.input.launch = a.input.flare = false
+        if (a.input) {
+          a.input.launch = false
+          a.input.flare = 0
+        }
         a.dead -= dt
         if (a.dead <= 1e-8) {
-          Object.assign(a, fresh(this.settings), { flare: a.flare })
+          Object.assign(a, fresh(this.settings))
           a.generation++
           if (!this.place(a)) {
             a.dead = 0.25
@@ -144,7 +146,7 @@ export class Combat {
         a.velocity.copy(flight.velocity)
         if (input.flare) {
           this.deploy(a)
-          input.flare = false
+          input.flare--
         }
         if (input.fire) this.shots.fire(a, false, this)
         if (input.launch) {

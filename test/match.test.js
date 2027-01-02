@@ -1,4 +1,4 @@
-import { muzzle } from '../src/combat/rules.js'
+import { damage, muzzle } from '../src/combat/rules.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Vector3 } from 'three'
@@ -59,28 +59,52 @@ test('host input, state mapping, incoming warning, death and rematch', () => {
   drop(g, 1)
   assert.equal(g.actors.length, 1)
 })
-test('flare outcome can vary, both aircraft have the same 10 s cooldown', () => {
+test('six immediate bursts per life, no recharge, restores only on respawn', () => {
   const g = round()
   for (const a of g.actors) {
+    a.jet.position.x = 5000 * a.id
     const r = g.shots.pool[0]
     Object.assign(r, { life: 1, target: a })
     r.pos.copy(a.jet.position)
+    assert.equal(a.flares, 6)
     assert.ok(g.deploy(a, () => 0.99))
     assert.ok(g.incoming(a))
-    assert.ok(!g.deploy(a))
-    r.life = 0
-    a.jet.position.x = 5000 * a.id
-  }
-  for (let i = 0; i < 1199; i++) g.tick(1 / 120, {})
-  for (const a of g.actors) assert.ok(!g.deploy(a))
-  g.tick(1 / 120, {})
-  for (const a of g.actors) {
-    const r = g.shots.pool[0]
-    Object.assign(r, { life: 1, target: a })
-    r.pos.copy(a.jet.position)
     assert.ok(g.deploy(a, () => 0))
     assert.ok(!g.incoming(a))
+    r.life = 0
+    for (let i = 0; i < 4; i++) assert.ok(g.deploy(a))
+    assert.ok(!g.deploy(a))
   }
+  for (let i = 0; i < 1440; i++) g.tick(1 / 120, {})
+  for (const a of g.actors) {
+    assert.equal(a.flares, 0)
+    damage(a, 100, null, g)
+    assert.ok(!g.deploy(a))
+  }
+  for (let i = 0; i < 600; i++) g.tick(1 / 120, {})
+  for (const a of g.actors) assert.equal(a.flares, 6)
+})
+
+test('host queues quick guest presses and replicates counts and bursts by slot', () => {
+  const g = round(),
+    client = round(1)
+  const events = [],
+    remote = []
+  g.event = (kind, pos, a) => events.push([kind, pos.toArray(), a.slot])
+  client.event = (kind, pos, a) => remote.push([kind, a.slot])
+  for (const n of [2, 1, 0])
+    applyInput(g.actors[1], [0, 0, 0, false, false, false, n])
+  const input = { flare: 1 }
+  for (let i = 0; i < 5; i++) g.tick(1 / 120, input)
+  receive(client, JSON.parse(JSON.stringify(snapshot(g, 299, events))))
+  assert.equal(client.player.flares, 3)
+  assert.equal(client.actors[1].flares, 5)
+  assert.deepEqual(remote, [
+    ['flare', 0],
+    ['flare', 1],
+    ['flare', 1],
+    ['flare', 1],
+  ])
 })
 test('missile loses lock outside the seeker cone', () => {
   const g = round(),

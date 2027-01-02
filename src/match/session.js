@@ -29,12 +29,11 @@ export function session(game, sound, bots, chase) {
  <small>SPACE  Guns　 M  Missile　 F  Flares<br>TAB  Scores　 L  Leave match</small>
  </section></div>
  <div id="inflight" hidden><div id="linkStatus" role="status" hidden></div><div id="altitudeLimit" hidden>ALTITUDE LIMIT</div><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
- <div id="counter"><span></span><meter min="0" max="10" aria-label="Flare charge"></meter></div>
+ <div id="counter">F   FLARES   <span></span></div>
  <pre id="board" hidden></pre></div>`
   document.body.append(layer)
   const el = (id) => layer.querySelector('#' + id)
-  const field = layer.querySelector('input'),
-    meter = layer.querySelector('meter')
+  const field = layer.querySelector('input')
   const hint = layer.querySelector('#counter span')
   const invitation = location.hash.slice(1).toUpperCase()
   if (/^[A-Z2-9]{8}$/.test(invitation)) field.value = invitation
@@ -358,10 +357,11 @@ export function session(game, sound, bots, chase) {
             input.boost,
             input.fire,
             !!input.launch,
-            !!input.flare,
+            input.flare,
           ],
         })
-        input.launch = input.flare = false
+        input.launch = false
+        input.flare = 0
         sendIn = 1 / 40
       }
       smooth(game, dt)
@@ -379,10 +379,7 @@ export function session(game, sound, bots, chase) {
       ':' +
       String(left % 60).padStart(2, '0')
     if (el('clock').textContent !== timer) el('clock').textContent = timer
-    const cd = game.player.flare
-    meter.max = game.settings.flareCooldown
-    meter.value = meter.max - cd
-    const text = 'F   FLARES   ' + (cd > 1e-8 ? Math.ceil(cd) + 's' : 'READY')
+    const text = String(game.player.flares)
     if (hint.textContent !== text) hint.textContent = text
     if (!el('board').hidden) {
       const value = board()

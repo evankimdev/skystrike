@@ -126,3 +126,62 @@ test('crossing airframes destroy each other once, near misses survive', () => {
   collide(game)
   assert.deepEqual([a.deaths, b.deaths, a.kills, b.kills], [1, 1, 1, 1])
 })
+
+test('a persistent seeker costs a bot one burst, and a new missile can trigger another', () => {
+  const g = new Combat(
+    new Object3D(),
+    () => 0,
+    () => {},
+    { flareChance: 0 },
+  )
+  const a = g.actors[1]
+  a.age = 8
+  for (let i = 0; i < 7; i++) {
+    const threat = g.shots.pool[i]
+    Object.assign(threat, { life: 2, target: a })
+    threat.pos.copy(a.jet.position)
+    for (let j = 0; j < 12; j++) pilot(a, g, 1 / 120)
+    assert.equal(a.flares, Math.max(0, 5 - i))
+  }
+  damage(a, 100, null, g)
+  for (let i = 0; i < 600; i++) g.tick(1 / 120, {})
+  assert.equal(a.flares, 6)
+})
+
+test('five bots stay at varied heights and keep fighting without a continuous climb', () => {
+  const g = new Combat(
+    new Object3D(),
+    () => 0,
+    () => {},
+    { flareChance: 1 },
+  )
+  assert.equal(g.actors.length, 6)
+  const bots = g.actors.slice(1)
+  const totals = bots.map(() => 0)
+  let samples = 0
+  for (let i = 0; i < 300 * 120; i++) {
+    g.tick(1 / 120, {})
+    if (i < 1200 || i % 120) continue
+    samples++
+    bots.forEach((a, j) => {
+      totals[j] += a.jet.position.y
+      assert.ok(a.jet.position.y < 3500)
+    })
+  }
+  const avg = totals.map((y) => y / samples)
+  assert.ok(Math.max(...avg) - Math.min(...avg) > 250)
+  assert.ok(bots.some((a) => a.kills > 0))
+})
+
+test('a low bot pulls up ahead of rising terrain', () => {
+  const height = (x, d) => Math.max(0, Math.min(650, (d - 300) * 0.75))
+  const g = new Combat(new Object3D(), height)
+  const bot = g.actors[1]
+  bot.jet.position.set(0, 300, 0)
+  bot.jet.rotation.set(0, 0, 0)
+  for (let i = 0; i < 720; i++) {
+    pilot(bot, g, 1 / 120)
+    assert.ok(bot.jet.position.y > height(0, -bot.jet.position.z) + 80)
+  }
+  assert.ok(bot.jet.position.z < -950)
+})

@@ -7,7 +7,7 @@ export function randomCode() {
   ).join('')
 }
 const prefix = 'skystrike-ffa7-'
-const protocol = 2
+const protocol = 3
 export async function room(code, hosting, handlers) {
   const log = (...args) =>
     console.info('[SKYSTRIKE net]', hosting ? 'host' : 'guest', ...args)
@@ -95,7 +95,10 @@ export async function room(code, hosting, handlers) {
     const c = seats.get(slot)?.c
     if (!c?.open) return
     if (
-      ((data.type === 'state' && data.time > 0) || data.type === 'input') &&
+      ((data.type === 'state' &&
+        data.time > 0 &&
+        !data.events.some(([kind]) => kind === 'flare')) ||
+        (data.type === 'input' && !data.keys[6])) &&
       c.dataChannel?.bufferedAmount > 64000
     )
       return

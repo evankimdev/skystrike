@@ -1,7 +1,7 @@
 // Short original noise bursts. One reusable buffer, no downloaded audio.
 export function combatInput(canvas) {
   let audio, noise
-  const input = { fire: false, launch: false }
+  const input = { fire: false, launch: false, flare: 0 }
   function unlock() {
     if (!window.AudioContext) return
     if (!audio) {
@@ -20,10 +20,11 @@ export function combatInput(canvas) {
     unlock()
     if (e.code === 'Space') input.fire = true
     if (e.code === 'KeyM') input.launch = true
-    if (e.code === 'KeyF') input.flare = true
+    if (e.code === 'KeyF') input.flare++
   })
   const clear = () => {
-    input.fire = input.launch = input.flare = false
+    input.fire = input.launch = false
+    input.flare = 0
   }
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Space') input.fire = false
