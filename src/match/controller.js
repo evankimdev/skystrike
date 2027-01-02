@@ -28,11 +28,11 @@ export function controllerUI(layer, resume, leave) {
     mode = layout
     const [a, b, y, roll, weapons, view, start] = layout || xbox
     hints.innerHTML = layout
-      ? `Left stick　 Navigate　  ${a}　 Select<br>${weapons}　 Guns / Missile　  ${b}　 Flares<br>${y}　 Camera　  ${start}　 Controls`
+      ? `Left stick　 Navigate　  ${a}　 Select<br>${weapons}　 Guns / Missile　  ${a}　 Flares<br>${y}　 Camera　  ${start}　 Controls`
       : original
-    flare.nodeValue = (layout ? b : 'F') + '   FLARES   '
+    flare.nodeValue = (layout ? a : 'F') + '   FLARES   '
     const bindings = layout
-      ? ['Left stick', 'Right stick', 'R3', roll, weapons, a, b, y, view, start]
+      ? ['Left stick', 'Right stick', 'R3', roll, weapons, b, a, y, view, start]
       : [
           'W S / A D',
           'Mouse',

@@ -4,8 +4,9 @@ export const mapping = {
   yaw: 0,
   lookX: 2,
   lookY: 3,
-  boost: 0,
-  flare: 1,
+  boost: 1,
+  flare: 0,
+  select: 0,
   camera: 3,
   left: 4,
   right: 5,
@@ -16,6 +17,7 @@ export const mapping = {
   back: 11,
 }
 const actions = [
+  'select',
   'boost',
   'flare',
   'camera',
@@ -101,7 +103,7 @@ export class GamepadInput {
       flare: pressed('flare'),
       camera: pressed('camera'),
       menu: pressed('menu'),
-      select: pressed('boost'),
+      select: pressed('select'),
     }
   }
 }

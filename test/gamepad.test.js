@@ -22,8 +22,8 @@ function fake(axes = [], held = [], id = 'Xbox') {
 test('standard buttons combine, one-shot edges do not repeat and reserved buttons do nothing', () => {
   const reader = new GamepadInput()
   for (const [index, key] of [
-    [0, 'boost'],
-    [1, 'flare'],
+    [1, 'boost'],
+    [0, 'flare'],
     [3, 'camera'],
     [6, 'launch'],
     [7, 'fire'],
@@ -93,7 +93,7 @@ test('trigger hysteresis prevents accidental repeat', () => {
 })
 test('keyboard overrides individual axes, remains available on disconnect and gamepad reconnects', () => {
   const r = new GamepadInput(),
-    p = fake([0.5, 0.7], [0, 4, 7, 11]),
+    p = fake([0.5, 0.7], [1, 4, 7, 11]),
     input = { flare: 0 }
   mergeControls(input, { pitch: -1 }, false, r.sample(p))
   assert.equal(input.pitch, -1)
