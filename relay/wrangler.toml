@@ -1,0 +1,8 @@
+name = "skystrike-turn"
+main = "worker.js"
+compatibility_date = "2026-03-01"
+
+[[ratelimits]]
+name = "ISSUANCE"
+namespace_id = "59231"
+simple = { limit = 12, period = 60 }

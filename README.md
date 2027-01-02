@@ -17,7 +17,7 @@ Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a 
 
 Choose Create private room and share the eight-character code or click it to copy the invitation. Open the link and choose Join or enter the code manually. Rooms are for 2–4 players. Anyone with the code can enter before the match. No account is required. The host must remain connected. Leave and create a new room if the host exits.
 
-GitHub Pages serves static files. PeerJS Cloud provides signaling with Google STUN and PeerJS TURN defaults. WebRTC peers can learn one another's network addresses. Use trusted participants. Public services can be unavailable or blocked. Optional build variables `VITE_SIGNAL_HOST` and `VITE_SIGNAL_PORT` select a self-hosted PeerServer at the root path with TLS for HTTPS sites. Changing signaling alone does not change ICE servers.
+GitHub Pages serves static files. PeerJS Cloud provides signaling. Google and Cloudflare STUN support direct WebRTC connections. Networks that block direct connectivity require a separately configured TURN service. See [relay setup, diagnostics and two-device tests](relay/README.md). Use trusted participants because direct peers can learn one another’s network addresses. A disconnected pilot has a 20-second slot reservation for automatic reconnection in the same tab.
 
 Guests send control inputs over ordered WebRTC data channels. The host runs flight and combat and distributes snapshots and effects up to 30 times per second. Clients smooth corrections and extrapolate for up to 100 ms. High latency affects control response. No host migration or mid-match joining. Scores are per match.
 

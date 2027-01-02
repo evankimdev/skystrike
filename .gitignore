@@ -20,3 +20,7 @@ __pycache__/
 # Local preview exports
 /*_preview.jpg
 /SKYSTRIKE-preview.png
+
+# Local TURN Worker development
+.dev.vars*
+.wrangler/

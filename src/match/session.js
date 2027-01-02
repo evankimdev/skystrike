@@ -21,14 +21,14 @@ export function session(game, sound, bots, chase) {
  <div id="lobby"><section class="brief">
  <div class="brand"><svg width="41" height="26" viewBox="0 0 48 30" fill="currentColor"><path d="M0 1h17l7 10 7-10h17L24 29z"/><path d="M0 13l14 6 6 10zM48 13l-14 6-6 10z"/></svg> SKYSTRIKE</div>
  <h1>Free-for-all</h1><p id="notice" role="status"></p>
- <div id="home"><button id="create">Create private room</button>
- <form id="join"><input aria-label="Room code" placeholder="ROOM CODE" maxlength="8" required autocomplete="off" spellcheck="false"><button>Join</button></form>
+ <div id="home"><button id="retry" hidden>Retry connection</button><button id="create">Create private room</button>
+ <form id="join"><input aria-label="Room code" placeholder="ROOM CODE" maxlength="16" required autocomplete="off" spellcheck="false"><button>Join</button></form>
  <button id="practice" class="secondary">Offline practice</button></div>
  <div id="roster" hidden><button id="copy" class="secondary"></button><pre id="players"></pre>
  <button id="start">Start match</button><button id="leave" class="secondary">Leave room</button></div>
  <small>SPACE  Guns　 M  Missile　 F  Flares<br>TAB  Scores　 L  Leave match</small>
  </section></div>
- <div id="inflight" hidden><div id="altitudeLimit" hidden>ALTITUDE LIMIT</div><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
+ <div id="inflight" hidden><div id="linkStatus" role="status" hidden></div><div id="altitudeLimit" hidden>ALTITUDE LIMIT</div><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
  <div id="counter"><span></span><meter min="0" max="10" aria-label="Flare charge"></meter></div>
  <pre id="board" hidden></pre></div>`
   document.body.append(layer)
@@ -46,6 +46,18 @@ export function session(game, sound, bots, chase) {
     slots = [],
     code = '',
     time = 0
+  const waiting = new Set()
+  let retryHost, roundSeed, resumeCode, resumeToken
+  function status(message) {
+    const inGame = phase === 'play'
+    el('linkStatus').hidden = !inGame || !message
+    if (inGame) el('linkStatus').textContent = message
+    else if (message) el('notice').textContent = message
+    else if (phase === 'room')
+      el('notice').textContent = hosting
+        ? 'Share the code with up to three pilots.'
+        : 'Waiting for host to start…'
+  }
   let lastState = 0,
     sendIn = 0,
     events = [],
@@ -72,7 +84,7 @@ export function session(game, sound, bots, chase) {
     el('copy').hidden = offline || phase === 'connecting'
     el('leave').textContent = offline ? 'Back to lobby' : 'Leave room'
     el('start').hidden = (!hosting && !offline) || phase === 'connecting'
-    el('start').disabled = !offline && slots.length < 2
+    el('start').disabled = !offline && (slots.length < 2 || waiting.size > 0)
     el('start').textContent = phase === 'end' ? 'Play again' : 'Start match'
     el('board').hidden = true
     document.activeElement?.blur()
@@ -84,6 +96,10 @@ export function session(game, sound, bots, chase) {
     sound.clear()
   }
   function home(error) {
+    if (!error) resumeCode = undefined
+    waiting.clear()
+    el('linkStatus').hidden = true
+    el('retry').hidden = !error
     attempt++
     network?.close()
     network = null
@@ -105,7 +121,8 @@ export function session(game, sound, bots, chase) {
         (i) =>
           nameOf(i) +
           (i === 0 ? '   HOST' : '') +
-          (i === local ? '   YOU' : ''),
+          (i === local ? '   YOU' : '') +
+          (waiting.has(i) ? '   RECONNECTING' : ''),
       )
       .join('\n')
   }
@@ -140,6 +157,7 @@ export function session(game, sound, bots, chase) {
   }
   function start(phaseSeed = Math.random() * 2 * Math.PI) {
     if (offline) slots = Array.from({ length: bots + 1 }, (_, i) => i)
+    roundSeed = phaseSeed
     begin(game, pool, slots, local, offline, phaseSeed)
     chase.chase.initialized = false
     chase.look.reset()
@@ -167,7 +185,15 @@ export function session(game, sound, bots, chase) {
       }
       return
     }
-    if (msg.type === 'room' && phase !== 'play') {
+    if (msg.type === 'resume') {
+      console.info('[SKYSTRIKE net] resuming slot', msg.local)
+      local = msg.local
+      slots = msg.slots
+      start(msg.phaseSeed)
+      message(slot, msg.state)
+      return
+    }
+    if (msg.type === 'room') {
       if (
         !Array.isArray(msg.slots) ||
         msg.slots.length > 4 ||
@@ -184,6 +210,7 @@ export function session(game, sound, bots, chase) {
       slots = slots.filter((i) => i !== msg.slot)
       drop(game, msg.slot)
     } else if (msg.type === 'state' && phase === 'play') {
+      if (time === duration) console.info('[SKYSTRIKE net] first snapshot')
       lastState = performance.now()
       time = msg.time
       receive(game, msg)
@@ -192,17 +219,46 @@ export function session(game, sound, bots, chase) {
   }
   async function connect(host) {
     const id = ++attempt
+    retryHost = host
     hosting = host
     offline = false
     local = 0
     slots = [0]
-    code = host ? randomCode() : field.value.trim().toUpperCase()
-    if (!/^[A-Z2-9]{8}$/.test(code))
+    code = host
+      ? randomCode()
+      : field.value.replace(/[\s-]+/g, '').toUpperCase()
+    if (!host) field.value = code
+    if (code !== resumeCode) {
+      resumeCode = code
+      resumeToken = crypto.randomUUID()
+    }
+    if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code))
       return home('Enter the eight-character room code.')
-    screen('connecting', 'Connecting to room…')
+    screen('connecting', 'Loading network settings…')
     el('players').textContent = ''
     try {
       const channel = await room(code, host, {
+        token: resumeToken,
+        current: () => attempt === id,
+        status,
+        wait(i) {
+          waiting.add(i)
+          if (phase === 'room') roster()
+          el('start').disabled = true
+          status(nameOf(i) + ' disconnected. Holding slot for 20 seconds…')
+        },
+        resume(i) {
+          waiting.delete(i)
+          if (phase === 'play') {
+            network.send(i, {
+              type: 'resume',
+              local: i,
+              slots,
+              phaseSeed: roundSeed,
+              state: snapshot(game, time, []),
+            })
+          } else publish()
+        },
         available: () => phase === 'room' || phase === 'end',
         ready: roster,
         fail: home,
@@ -212,6 +268,8 @@ export function session(game, sound, bots, chase) {
           publish()
         },
         leave(i) {
+          waiting.delete(i)
+          if (!waiting.size) status('')
           slots = slots.filter((s) => s !== i)
           if (phase === 'play') {
             drop(game, i)
@@ -225,11 +283,12 @@ export function session(game, sound, bots, chase) {
         },
       })
       if (attempt === id) network = channel
-      else channel.close()
+      else channel?.close()
     } catch {
       if (attempt === id) home('Signaling unavailable. Retry or fly offline.')
     }
   }
+  el('retry').onclick = () => connect(retryHost)
   el('create').onclick = () => connect(true)
   el('join').onsubmit = (e) => {
     e.preventDefault()
@@ -263,7 +322,9 @@ export function session(game, sound, bots, chase) {
     if (e.code === 'Tab') el('board').hidden = true
   })
   window.addEventListener('blur', () => (el('board').hidden = true))
-  window.addEventListener('pagehide', () => network?.close())
+  window.addEventListener('pagehide', () => {
+    if (network || phase === 'connecting') home()
+  })
   home()
   function update(dt) {
     if (phase !== 'play') return
@@ -284,7 +345,9 @@ export function session(game, sound, bots, chase) {
       }
       if (!time) return finish()
     } else {
-      if (now - lastState > 12000) return home('Lost contact with host.')
+      if (now - lastState > 9000) network.retryStaleState()
+      if (now - lastState > 32000)
+        return home('Host stopped sending game updates. Retry the room.')
       if (sendIn <= 0 || input.launch || input.flare) {
         network.send(0, {
           type: 'input',
