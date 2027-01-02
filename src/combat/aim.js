@@ -8,7 +8,10 @@ const origin = new Vector3(),
 // Use depth only to compensate camera parallax, never steer toward a target.
 export function gunSight(game, camera, out) {
   const { jet } = game.player
-  origin.copy(muzzle).applyQuaternion(jet.quaternion).add(jet.position)
+  origin
+    .copy(muzzle(game.player))
+    .applyQuaternion(jet.quaternion)
+    .add(jet.position)
   axis.copy(nose).applyQuaternion(jet.quaternion)
   const reach = game.settings.gunLife * game.settings.gunSpeed
   let range = Math.min(800, reach),

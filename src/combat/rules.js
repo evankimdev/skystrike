@@ -33,6 +33,8 @@ export const rules = {
   spawnVertical: 150,
   spawnLookahead: 6,
   spawnPass: 450,
+  spawnHistory: 10,
+  spawnReuseDistance: 900,
   radarRange: 8000,
 }
 export const mounts = [
@@ -41,7 +43,11 @@ export const mounts = [
   [-2.54, -0.29, 0.46],
   [2.54, -0.29, 0.46],
 ].map((v) => new Vector3(...v))
-export const muzzle = new Vector3(-0.74, 0.03, -2.8)
+const barrels = [new Vector3(-0.74, 0.03, -2.8), new Vector3(0.74, 0.03, -2.8)]
+// Ammo is already synchronized. A flash belongs to the round just consumed.
+export function muzzle(actor, fired = false) {
+  return barrels[(actor.ammo + Number(fired)) & 1]
+}
 export const nose = new Vector3(0, 0, -1)
 const boxes = []
 function box(x, y, z, w, h, d) {
@@ -92,6 +98,7 @@ export function fighter(jet, id, settings = rules) {
     kills: 0,
     deaths: 0,
     generation: 0,
+    spawnHistory: [],
     ...fresh(settings),
   }
 }

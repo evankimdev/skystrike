@@ -1,3 +1,4 @@
+import { muzzle } from '../src/combat/rules.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Vector3 } from 'three'
@@ -184,4 +185,38 @@ test('four pilots can pass through spawn lanes without automatic collisions', ()
   begin(g, g.actors, [0, 1, 2, 3], 0, false)
   for (let i = 0; i < 500; i++) g.tick(1 / 120, {})
   assert.ok(g.actors.every((a) => a.hp === 100))
+})
+
+test('both gun barrels match their flashes, sights and remote tracers through a bank', () => {
+  const g = round(),
+    client = round(1)
+  const a = g.player
+  a.jet.rotation.set(0.21, 0.65, 1.1)
+  const chase = new ChaseCamera()
+  chase.resize(16 / 9)
+  chase.update(a.jet)
+  chase.camera.updateMatrixWorld()
+  const sight = new Vector3()
+  for (let i = 0; i < 4; i++) {
+    assert.ok(gunSight(g, chase.camera, sight))
+    assert.ok(g.shots.fire(a, false, g))
+    const shot = g.shots.pool[i]
+    const local = a.jet.worldToLocal(shot.pos.clone())
+    assert.ok(Math.abs(local.x - (i % 2 ? 0.74 : -0.74)) < 1e-8)
+    assert.ok(
+      sight.distanceTo(
+        shot.pos.clone().addScaledVector(shot.dir, 800).project(chase.camera),
+      ) < 1e-8,
+    )
+    receive(client, snapshot(g, 290, []))
+    const remote = client.actors[1]
+    assert.ok(remote.flash > 0)
+    assert.ok(
+      remote.jet
+        .localToWorld(muzzle(remote, true).clone())
+        .distanceTo(client.shots.pool[i].pos) < 1e-8,
+    )
+    a.gun = 0
+  }
+  assert.equal(a.ammo, 476)
 })

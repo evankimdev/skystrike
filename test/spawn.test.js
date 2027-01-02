@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Vector3 } from 'three'
 import { Combat } from '../src/combat/game.js'
-import { nose } from '../src/combat/rules.js'
+import { damage, nose } from '../src/combat/rules.js'
 import { begin, receive, snapshot } from '../src/match/round.js'
 
 function setup(offline, local = 0, height = () => -20) {
@@ -195,3 +195,60 @@ test('opening and simultaneous respawn paths stay clear with six bots and no inp
       }
   }
 })
+
+for (const [mode, offline, id] of [
+  ['pilot', true, 0],
+  ['bot', true, 1],
+  ['host', false, 0],
+  ['guest', false, 1],
+]) {
+  test(
+    mode + ' gets fresh approaches through repeated five-second deaths',
+    () => {
+      const game = setup(offline)
+      begin(game, game.actors, [0, 1], 0, offline)
+      const a = game.actors[id],
+        other = game.actors[1 - id]
+      const client = offline ? null : setup(false, 1)
+      const history = [a.jet.position.clone()]
+      let min = Infinity
+      for (let life = 1; life <= 20; life++) {
+        const heading = nose.clone().applyQuaternion(a.jet.quaternion)
+        damage(a, 100, other, game)
+        assert.equal(a.dead, 5)
+        // Hold the fight still for ten lives, then move it far from the origin.
+        for (let frame = 0; frame < 600; frame++) {
+          other.jet.position.set(life <= 10 ? 0 : 30000, 900, 0)
+          other.jet.rotation.set(0, 0, 0)
+          other.age = 0
+          game.tick(1 / 120, {})
+          if (frame < 599) assert.ok(a.dead > 0)
+        }
+        assert.equal(a.dead, 0)
+        assert.equal(a.generation, life)
+        const pos = a.jet.position
+        assert.ok(pos.distanceTo(other.jet.position) < 8000)
+        assert.ok(Math.abs(pos.y - history.at(-1).y) >= 80)
+        assert.ok(
+          heading.angleTo(nose.clone().applyQuaternion(a.jet.quaternion)) >=
+            (25 * Math.PI) / 180,
+        )
+        for (const old of history.slice(-10)) {
+          min = Math.min(min, Math.hypot(pos.x - old.x, pos.z - old.z))
+          assert.ok(min >= 900)
+        }
+        history.push(pos.clone())
+        assert.ok(a.spawnHistory.length <= 10)
+        if (client) {
+          receive(
+            client,
+            JSON.parse(JSON.stringify(snapshot(game, 300 - life * 5, []))),
+          )
+          const remote = client.actors.find((b) => b.slot === a.slot)
+          assert.ok(remote.jet.position.equals(pos))
+          assert.ok(remote.jet.quaternion.equals(a.jet.quaternion))
+        }
+      }
+    },
+  )
+}

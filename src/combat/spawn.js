@@ -46,13 +46,14 @@ function closestPass(delta, velocity, seconds) {
 
 // Fit into the nearest free altitude band. Scan outward in both directions
 // so a full group need not keep ratcheting up toward the ceiling.
-function altitude(point, preferred, floor, active, gap) {
+function altitude(point, preferred, floor, active, gap, last) {
   const base = Math.max(floor, Math.min(taperStart - gap, preferred))
-  for (let step = 0; step <= active.length * 2 + 1; step++) {
+  for (let step = 0; step <= active.length * 2 + 3; step++) {
     for (const sign of [1, -1]) {
       const y = base + sign * step * (gap + 1)
       if (y < floor || y > Math.max(floor + gap * active.length, taperStart))
         continue
+      if (last && Math.abs(y - last.y) < 80) continue
       if (active.every((b) => Math.abs(y - b.jet.position.y) >= gap)) {
         point.y = y
         return true
@@ -66,6 +67,9 @@ export function spawn(game, a, reserved) {
   const active =
     reserved ?? game.actors.filter((b) => b !== a && !b.dead && !b.inactive)
   const s = game.settings
+  // Remember only accepted placements, even if a search is retried.
+  const recent = a.spawnHistory.filter((p) => p.generation !== a.generation)
+  const last = recent.at(-1)
   const anchor = cluster(active)
   const center =
     anchor?.jet.position ?? (a.generation ? a.jet.position : game.spawn)
@@ -79,13 +83,25 @@ export function spawn(game, a, reserved) {
   let best = -Infinity,
     bestYaw = 0
   const chosen = new Vector3()
+  const rings = anchor
+    ? [1650, 2250, 3100, 4600, 6300]
+    : last
+      ? [1200, 1900, 2700, 3600]
+      : [300]
   // Search wider rings only if the inner approaches are occupied.
-  for (const radius of anchor ? [1650, 2250, 3100, 4600, 6300] : [300]) {
+  for (const radius of rings) {
     for (let i = 0; i < 16; i++) {
       const angle = (i * Math.PI) / 8 + phase
       point
         .set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius)
         .add(center)
+      if (
+        recent.some(
+          (p) =>
+            Math.hypot(point.x - p.x, point.z - p.z) < s.spawnReuseDistance,
+        )
+      )
+        continue
       if (
         active.some(
           (b) =>
@@ -96,9 +112,13 @@ export function spawn(game, a, reserved) {
         continue
       for (const side of [-1, 1]) {
         const yaw = angle + side * (0.72 + 0.22 * Math.sin(phase + i))
+        if (last && Math.cos(yaw - last.yaw) > Math.cos((25 * Math.PI) / 180))
+          continue
         direction.copy(nose).applyAxisAngle(vertical, yaw)
         velocity.copy(direction).multiplyScalar(speed)
         let score = -radius - i * 0.01
+        // Rotate preference among equally safe approaches to a stationary fight.
+        if (last) score += 400 * Math.cos(angle - phase)
         let unsafe = false
         for (const b of active) {
           offset.subVectors(point, b.jet.position)
@@ -134,7 +154,7 @@ export function spawn(game, a, reserved) {
         if (unsafe || score <= best) continue
         point.y = 0
         const floor = safeHeight(game, point, direction)
-        if (!altitude(point, preferred, floor, active, s.spawnVertical))
+        if (!altitude(point, preferred, floor, active, s.spawnVertical, last))
           continue
         score -= 0.7 * Math.abs(point.y - preferred)
         for (const r of threats) {
@@ -153,6 +173,14 @@ export function spawn(game, a, reserved) {
     if (best > -6000 && radius >= 3100) break
   }
   if (best === -Infinity) return false
+  recent.push({
+    x: chosen.x,
+    y: chosen.y,
+    z: chosen.z,
+    yaw: bestYaw,
+    generation: a.generation,
+  })
+  a.spawnHistory = recent.slice(-s.spawnHistory)
   a.jet.position.copy(chosen)
   a.jet.rotation.set(0, bestYaw, 0)
   return true

@@ -27,6 +27,7 @@ export function begin(game, pool, slots, local, offline, phase = 0) {
       kills: 0,
       deaths: 0,
       generation: 0,
+      spawnHistory: [],
       blend: null,
     })
     a.name = offline

@@ -71,7 +71,7 @@ export class Rounds {
     r.age = 0
     r.dir.copy(nose).applyQuaternion(a.jet.quaternion)
     r.pos
-      .copy(missile ? mounts[s.missiles - a.missiles] : muzzle)
+      .copy(missile ? mounts[s.missiles - a.missiles] : muzzle(a))
       .applyQuaternion(a.jet.quaternion)
       .add(a.jet.position)
     if (missile) {

@@ -232,7 +232,10 @@ export function effects(scene, jet, interior, missile, game, sound) {
     tracer.count = missiles.count = flame.mesh.count = cloud.mesh.count = 0
     for (const a of game.actors)
       if (a.flash > 0 && !a.dead) {
-        temp.copy(muzzle).applyQuaternion(a.jet.quaternion).add(a.jet.position)
+        temp
+          .copy(muzzle(a, true))
+          .applyQuaternion(a.jet.quaternion)
+          .add(a.jet.position)
         flame.draw(temp, q, 1.95, 0xffbc4e, 0.95)
       }
     for (const r of game.shots.pool) {
