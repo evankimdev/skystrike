@@ -1,5 +1,6 @@
+import { radarPoint } from './radar.js'
 import { killFeed } from './feed.js'
-import { Vector3 } from 'three'
+import { Vector2, Vector3 } from 'three'
 import { clearPath } from './weapons.js'
 import { gunSight } from './aim.js'
 
@@ -29,7 +30,8 @@ export function combatHud(hud, game) {
     hp = hud.querySelector('#hp'),
     ammo = hud.querySelector('#ammo')
   const icons = hud.querySelectorAll('.missile')
-  const v = new Vector3()
+  const v = new Vector3(),
+    point = new Vector2()
   function write(el, value) {
     if (el.textContent !== String(value)) el.textContent = value
   }
@@ -74,16 +76,17 @@ export function combatHud(hud, game) {
       }
       v.subVectors(a.jet.position, origin)
       const distance = v.length()
-      const r = game.settings.radarRange
-      dot.style.display = a.dead || Math.hypot(v.x, v.z) > r ? 'none' : ''
-      dot.setAttribute('cx', (95 * v.x) / r)
-      dot.setAttribute('cy', (95 * v.z) / r)
-      marker.hidden = !!(
-        p.dead ||
-        a.dead ||
-        distance > 5500 ||
-        !clearPath(camera.position, a.jet.position, game.height)
+      const inRange = radarPoint(
+        point,
+        origin,
+        a.jet.position,
+        game.settings.radarRange,
+        95,
       )
+      dot.style.display = a.dead || !inRange ? 'none' : ''
+      dot.setAttribute('cx', point.x)
+      dot.setAttribute('cy', point.y)
+      marker.hidden = !!(p.dead || a.dead)
       if (marker.hidden) {
         marker.className = 'contact'
         continue
@@ -107,6 +110,15 @@ export function combatHud(hud, game) {
         marker.style.setProperty('--angle', Math.atan2(y, x) + 'rad')
         write(marker, '')
       } else {
+        // Limit the expensive terrain ray to rendered contacts. Off-screen
+        // bearings remain available at any range, even behind terrain.
+        if (
+          distance >= 5500 ||
+          !clearPath(camera.position, a.jet.position, game.height)
+        ) {
+          marker.hidden = true
+          continue
+        }
         const selected = p.target === a
         marker.className = 'contact' + (selected ? ' target' : '')
         const status = selected

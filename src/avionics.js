@@ -1,3 +1,4 @@
+import { radarPoint } from './combat/radar.js'
 import * as T from 'three'
 import { heading, feet, knots } from './instruments.js'
 
@@ -19,6 +20,7 @@ function circle(g, r) {
   g.arc(0, 0, r, 0, Math.PI * 2)
   g.stroke()
 }
+const contact = new T.Vector2()
 function panel(left, right, horizon, b, angle, bank, vs, f) {
   let g = left
   g.fillStyle = '#090e10'
@@ -36,13 +38,16 @@ function panel(left, right, horizon, b, angle, bank, vs, f) {
     stores = game.player
   for (const a of game.actors) {
     if (!a.id || a.dead) continue
-    const x =
-      ((a.jet.position.x - stores.jet.position.x) * 202) /
-      game.settings.radarRange
-    const y =
-      ((a.jet.position.z - stores.jet.position.z) * 202) /
-      game.settings.radarRange
-    if (Math.hypot(x, y) < 202) g.fillRect(x - 10, y - 10, 20, 20)
+    if (
+      radarPoint(
+        contact,
+        stores.jet.position,
+        a.jet.position,
+        game.settings.radarRange,
+        202,
+      )
+    )
+      g.fillRect(contact.x - 10, contact.y - 10, 20, 20)
   }
   g.rotate((b * Math.PI) / 180)
   g.fill(new Path2D('M0 -35 L20 24 L0 15 L-20 24Z'))

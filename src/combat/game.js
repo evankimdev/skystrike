@@ -1,3 +1,4 @@
+import { spawn } from './spawn.js'
 import { Object3D, Vector3 } from 'three'
 import { Flight, fly } from '../flight.js'
 import { rules, fighter, fresh, damage, impact } from './rules.js'
@@ -92,42 +93,11 @@ export class Combat {
     return !a.dead && this.shots.pool.some((r) => r.life > 0 && r.target === a)
   }
   place(a) {
-    const p = this.player.jet
-    if (a.human) {
-      const angle = ([0, 2, 1, 3][a.slot] * Math.PI) / 2
-      // Offset opposing lanes so pilots can pass without an inevitable collision.
-      a.jet.position
-        .set(14, 0, 620)
-        .applyAxisAngle(vertical, angle)
-        .add(this.spawn)
-      const pos = a.jet.position
-      pos.y = Math.max(pos.y, this.height(pos.x, -pos.z) + 300)
-      a.jet.rotation.set(0, angle, 0)
+    spawn(this, a)
+    if (a.human || !a.id) {
       a.flight = new Flight()
       if (!a.id) this.flight = a.flight
-    } else if (!a.id) {
-      a.jet.position.copy(this.spawn)
-      a.jet.quaternion.copy(this.attitude)
-      this.flight = new Flight()
     } else {
-      const first = a.id === 1
-      const angle = (a.id - 2) * 2.4 + 0.9
-      const pos = a.jet.position
-      pos
-        .set(
-          first ? 0 : Math.sin(angle) * 1100,
-          first ? 0 : 175,
-          first ? -490 : -Math.cos(angle) * 1100,
-        )
-        .applyQuaternion(p.quaternion)
-        .add(p.position)
-      pos.y = Math.max(pos.y, this.height(pos.x, -pos.z) + 200)
-      if (first) a.jet.quaternion.copy(p.quaternion)
-      else
-        a.jet.quaternion.setFromUnitVectors(
-          forward,
-          probe.subVectors(p.position, pos).normalize(),
-        )
       a.nextLaunch = 8 + a.id
       a.prey = null
     }
@@ -192,5 +162,3 @@ export class Combat {
     this.shots.step(dt, this)
   }
 }
-const vertical = new Vector3(0, 1, 0)
-const forward = new Vector3(0, 0, -1)

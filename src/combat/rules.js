@@ -28,7 +28,9 @@ export const rules = {
   botRange: 1050,
   botBurst: 0.28,
   botPause: 2.2,
-  radarRange: 4000,
+  spawnClearance: 300,
+  spawnSeparation: 1100,
+  radarRange: 8000,
 }
 export const mounts = [
   [-3.82, -0.27, 1],
