@@ -28,15 +28,15 @@ This optional Cloudflare example requires your own account. Review [TURN pricing
 ## Check two MacBooks
 
 1. Open [SKYSTRIKE](https://evankimdev.github.io/skystrike/) on each Mac. Hard reload with Command–Shift–R. Use current Chrome for the first test. Grant local network access if prompted and permitted by the network owner.
-2. Open the developer console with Command–Option–J and filter for `SKYSTRIKE net`. On Mac A create a room and keep it open. On Mac B enter the eight-character code or open the copied invitation and press Join. Both rosters should list both pilots.
+2. Expand **Connection diagnostics** in the lobby on both devices. Use **Copy diagnostics** after a failed attempt. On Mac A create a room and keep it open. On Mac B enter the eight-character code or open the copied invitation and press Join. Both rosters should list both pilots.
 3. Start the match. Compare clocks and hold Tab to compare standings. Turn and fire on one Mac, check contact movement and firing on the other. Fly into terrain, check the death and the five-second return with full health. Briefly disconnect the guest Wi-Fi and restore it promptly. Keep both tabs open. A short outage may leave the existing connection intact. If the channel fails, the host holds the slot for 20 seconds from detection. The aircraft remains in the simulation.
-4. Leave the room, reverse host roles and repeat. Then move one Mac to a phone hotspot while the other stays on Wi-Fi and create a fresh room. If joining fails, save the last few filtered log lines from both devices, browser versions and network type. Do not share private codes, credentials or raw WebRTC dumps.
+4. Leave the room, reverse host roles and repeat. Then move one Mac to a phone hotspot while the other stays on Wi-Fi and create a fresh room. If joining fails, save the diagnostics from both devices, browser versions and network type. Do not share private codes, credentials or raw WebRTC dumps.
 
 ## Reading the logs
 
-- No `registered` means the secure signaling connection did not open. Check access to PeerJS Cloud or your configured signal server.
-- `peer-unavailable` means the signaling service could not locate an active host for the supplied code. Check the code and host tab, then retry.
+- No `registered` means the signaling service has not acknowledged the registration. Check access to PeerJS Cloud or your configured signal server.
+- `peer-unavailable` can indicate an expired signaling offer. It does not prove the code is invalid. Check the latest code, keep the host tab awake, and use **Refresh registration** on the host. Wait for `registration-restored` before retrying on the guest. Late expiry events can belong to a previous attempt.
 - `remote-answer` followed by ICE failure means signaling worked but media transport could not connect. Check the candidate types and TURN configuration. A single candidate error is not fatal if another route connects.
 - `relay-unconfigured` means direct connections only. `relay-credentials-unavailable` indicates a failed or invalid credential response. Check the URL, Worker secrets, access policy and quotas.
 - `channel-open` without `handshake-complete` points to a failed application handshake. Reload both devices to use the same protocol.
-- `first snapshot` confirms the guest received match state after Start. After an interruption, look for `resuming slot` and another snapshot.
+- `first-snapshot` confirms the guest received match state after Start. After an interruption, look for `resuming slot` and another snapshot.

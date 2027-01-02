@@ -88,3 +88,84 @@ test('diagnostics distinguish answer and relay while excluding candidate address
   assert.ok(info.relay && info.answer)
   assert.doesNotMatch(JSON.stringify(logs), /192\.0/)
 })
+
+import { roomCode } from '../src/match/invitation.js'
+import { registration } from '../src/match/registration.js'
+import { EventEmitter } from 'node:events'
+
+test('hosts, typed codes, same-tab links and pasted invitations resolve identically', () => {
+  for (let i = 0; i < 200; i++) {
+    const id = randomCode()
+    for (const s of [
+      id,
+      id.toLowerCase(),
+      ' ' + id.slice(0, 4) + '-' + id.slice(4) + ' ',
+      '#' + id,
+      'https://evankimdev.github.io/skystrike/?quality=low#' + id,
+      id.slice(0, 3) + '%20' + id.slice(3),
+    ])
+      assert.equal(roomCode(s), id)
+  }
+  for (const s of [
+    '#',
+    'ABCDEFGI',
+    '01234567',
+    'ABC123',
+    'ABCDEFGH9',
+    '%ZZ',
+    'A#',
+    'ABCDEFG!',
+  ])
+    assert.equal(roomCode(s), '')
+})
+
+test('registration restores the same peer on wake and retries stalled signaling, then stops cleanly', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const old = Object.getOwnPropertyDescriptors(globalThis)
+  for (const [key, value] of Object.entries({
+    window: new EventTarget(),
+    document: new EventTarget(),
+    navigator: { onLine: true },
+  })) {
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => {
+      if (old[key]) Object.defineProperty(globalThis, key, old[key])
+      else delete globalThis[key]
+    })
+  }
+  const peer = new EventEmitter()
+  let reconnects = 0
+  peer.open = true
+  peer.disconnect = () => {
+    peer.disconnected = true
+    peer.open = false
+    peer.emit('disconnected')
+  }
+  peer.reconnect = () => {
+    reconnects++
+    peer.disconnected = false
+  }
+  const history = []
+  const guard = registration(peer, {
+    online: (value) => history.push(value),
+    status: () => {},
+    log: () => {},
+    fail: assert.fail,
+    connected: () => false,
+  })
+  guard.opened()
+  t.mock.timers.setTime(21000)
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(reconnects, 1)
+  assert.deepEqual(history, [true, false])
+  t.mock.timers.tick(8000)
+  t.mock.timers.tick(1200)
+  assert.equal(reconnects, 2)
+  peer.open = true
+  guard.opened()
+  peer.disconnect()
+  guard.stop()
+  t.mock.timers.tick(30000)
+  window.dispatchEvent(new Event('online'))
+  assert.equal(reconnects, 2)
+})

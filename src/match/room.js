@@ -1,16 +1,15 @@
 import { iceConfig, observeIce } from './ice.js'
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-export function randomCode() {
-  return Array.from(
-    crypto.getRandomValues(new Uint8Array(8)),
-    (x) => alphabet[x % 32],
-  ).join('')
-}
+import { registration } from './registration.js'
+export { randomCode } from './invitation.js'
 const prefix = 'skystrike-ffa7-'
 const protocol = 3
 export async function room(code, hosting, handlers) {
-  const log = (...args) =>
-    console.info('[SKYSTRIKE net]', hosting ? 'host' : 'guest', ...args)
+  const log = (...args) => {
+    if (!handlers.current()) return
+    const role = hosting ? 'host' : 'guest'
+    console.info('[SKYSTRIKE net]', role, ...args)
+    handlers.trace(role, ...args)
+  }
   const endpoint = import.meta.env.VITE_TURN_ENDPOINT
   const [{ Peer }, config] = await Promise.all([
     import('peerjs'),
@@ -24,7 +23,7 @@ export async function room(code, hosting, handlers) {
     }
     config.iceTransportPolicy = 'relay'
   }
-  const options = { config, secure: true }
+  const options = { config, secure: true, pingInterval: 4000 }
   if (import.meta.env.VITE_SIGNAL_HOST)
     Object.assign(options, {
       host: import.meta.env.VITE_SIGNAL_HOST,
@@ -33,10 +32,9 @@ export async function room(code, hosting, handlers) {
     })
   const relayReady = () => config.iceServers.some((s) => s.username)
   if (!relayReady()) log('direct-only')
-  const peer = new Peer(
-    prefix + (hosting ? code : crypto.randomUUID()),
-    options,
-  )
+  const hostId = prefix + code
+  const id = hosting ? hostId : prefix + crypto.randomUUID()
+  const peer = new Peer(id, options)
   // A private, in-memory resume token survives transport changes, not a reload.
   const token = handlers.token
   const seats = new Map(),
@@ -45,8 +43,7 @@ export async function room(code, hosting, handlers) {
     registered = false,
     current,
     retry,
-    signalRetry,
-    signals = 0,
+    reachedHost = false,
     retries = 0
   let deadline = setTimeout(
     () =>
@@ -58,6 +55,13 @@ export async function room(code, hosting, handlers) {
   const status = (message) => {
     if (!closed) handlers.status(message)
   }
+  const signal = registration(peer, {
+    log,
+    status,
+    fail,
+    online: handlers.online,
+    connected: () => [...seats.values()].some((s) => s.c?.open),
+  })
   log('registering', options.host || 'PeerJS Cloud')
   status(hosting ? 'Registering room…' : 'Registering with signaling server…')
   const refresh = endpoint
@@ -74,7 +78,7 @@ export async function room(code, hosting, handlers) {
     closed = true
     clearTimeout(deadline)
     clearTimeout(retry)
-    clearTimeout(signalRetry)
+    signal.stop()
     clearInterval(heartbeat)
     clearInterval(refresh)
     for (const seat of seats.values()) {
@@ -118,12 +122,8 @@ export async function room(code, hosting, handlers) {
     if (closed || current || !peer.open) return
     clearTimeout(retry)
     log('lookup', retries + 1)
-    status(
-      retries
-        ? 'Retrying room connection…'
-        : 'Finding host and negotiating WebRTC…',
-    )
-    const c = peer.connect(prefix + code, {
+    status('Sending offer to the host · attempt ' + (retries + 1) + '/3')
+    const c = peer.connect(hostId, {
       reliable: true,
       serialization: 'json',
     })
@@ -144,10 +144,40 @@ export async function room(code, hosting, handlers) {
   function attach(c) {
     if (pending.size >= 12) return c.close()
     log(hosting ? 'offer-received' : 'offer-start')
-    const ice = observeIce(c.peerConnection, log)
+    const ice = observeIce(c.peerConnection, (...args) => {
+      log(...args)
+      if (!hosting && current === c && args[0] === 'remote-answer') {
+        reachedHost = true
+        status('Host answered. Checking the WebRTC route…')
+      }
+    })
+    // PeerJS EXPIRE has no connection ID. A delayed expiry can belong to
+    // an earlier offer. Never cancel an answered or open channel with it.
+    c.expired = () => {
+      if (ice.answer || c.open) {
+        log('late-expiry-ignored')
+        return
+      }
+      if (retries) {
+        log('unscoped-expiry', retries + 1)
+        status(
+          'Signaling reported an expired offer. Waiting for this attempt’s answer…',
+        )
+        return
+      }
+      lost(lookupFailure())
+    }
+    function lookupFailure() {
+      if (!peer.open) return 'Signaling interrupted before the host answered.'
+      return reachedHost
+        ? 'The host answered earlier but is no longer responding. Check the host tab and signaling status.'
+        : 'No host answer from signaling. Check the latest code and ask the host to refresh registration.'
+    }
+    let rejected = false,
+      channelOpen = false
     function transportFailure() {
-      if (!ice.answer)
-        return 'Host did not answer the offer. Check room code and host connection.'
+      if (channelOpen) return 'Data channel closed during room handshake.'
+      if (!ice.answer) return lookupFailure()
       if (ice.relay) return 'WebRTC failed even with a relay candidate.'
       if (!relayReady())
         return endpoint
@@ -167,7 +197,7 @@ export async function room(code, hosting, handlers) {
       done = true
       clearTimeout(c.deadline)
       pending.delete(c)
-      log('link-lost', slot, reason)
+      if (!rejected) log('link-lost', slot, reason)
       const seat = seats.get(slot)
       if (seat?.c === c) {
         seat.c = null
@@ -203,12 +233,14 @@ export async function room(code, hosting, handlers) {
       status('')
     }
     function reject(reason) {
+      rejected = true
       log('join-rejected', reason)
       c.send({ type: 'reject', reason })
       setTimeout(() => lost(), 400)
     }
     c.on('open', () => {
       if (closed || done) return
+      channelOpen = true
       log('channel-open')
       clearTimeout(c.deadline)
       c.deadline = setTimeout(
@@ -216,6 +248,7 @@ export async function room(code, hosting, handlers) {
         4000,
       )
       if (!hosting) {
+        reachedHost = true
         status('Connected. Confirming pilot slot…')
         c.send({ type: 'hello', protocol, token })
       }
@@ -279,21 +312,28 @@ export async function room(code, hosting, handlers) {
       lost(admitted ? 'WebRTC data channel failed.' : transportFailure()),
     )
   }
+  let lastBeat = performance.now()
   const heartbeat = setInterval(() => {
+    const now = performance.now()
+    const suspended = now - lastBeat > 11000
+    lastBeat = now
     for (const seat of seats.values()) {
       const c = seat.c
       if (!c) continue
-      if (performance.now() - c.last > 11000)
-        c.lost('Pilot connection stopped responding.')
+      if (suspended) c.last = now
+      if (now - c.last > 11000) c.lost('Pilot connection stopped responding.')
       else if (c.open) c.send({ type: 'ping' })
     }
   }, 2500)
-  peer.on('open', () => {
+  peer.on('open', (registeredId) => {
     if (closed) return
     clearTimeout(deadline)
-    clearTimeout(signalRetry)
-    signals = 0
-    log('registered')
+    if (registeredId !== id)
+      return fail(
+        'Signaling returned a different registration ID. Please retry.',
+      )
+    signal.opened()
+    log(registered ? 'registration-restored' : 'registered')
     status('')
     if (hosting && !registered) handlers.ready()
     if (hosting && !seats.size && !relayReady())
@@ -310,16 +350,14 @@ export async function room(code, hosting, handlers) {
     if (closed) return
     log('peer-error', e.type)
     if (e.type === 'peer-unavailable') {
-      if (!hosting && !seats.get(0)?.c)
-        current?.lost(
-          'Room not found. Check the code and ask the host to keep the room open.',
-        )
+      if (!hosting && !seats.get(0)?.c) current?.expired()
       return
     }
     if (e.type === 'webrtc') return
     if (
       registered &&
       [
+        'unavailable-id',
         'network',
         'socket-error',
         'socket-closed',
@@ -334,25 +372,9 @@ export async function room(code, hosting, handlers) {
         : 'Signaling failed (' + e.type + '). Check network access and retry.',
     )
   })
-  peer.on('disconnected', () => {
-    if (closed || peer.destroyed || !registered) return
-    status('Signaling interrupted. Reconnecting…')
-    function reconnect() {
-      if (closed || peer.open) return
-      if (++signals > 6) {
-        if (![...seats.values()].some((s) => s.c?.open))
-          return fail('Signaling could not reconnect. Retry from the lobby.')
-        status('Signaling offline. Existing pilots can continue. Retrying…')
-      }
-      log('signaling-retry', signals)
-      if (peer.disconnected) peer.reconnect()
-      signalRetry = setTimeout(reconnect, Math.min(6000, signals * 1500))
-    }
-    clearTimeout(signalRetry)
-    signalRetry = setTimeout(reconnect, 1000)
-  })
   return {
     close,
+    renew: signal.renew,
     send,
     broadcast,
     retryStaleState() {

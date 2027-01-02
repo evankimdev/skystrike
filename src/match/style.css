@@ -208,3 +208,36 @@
   padding: 9px 15px;
   text-align: center;
 }
+#diagnostics {
+  margin-top: 16px;
+  color: #bedaed;
+  font-size: 13px;
+}
+#diagnostics summary {
+  padding: 7px 0;
+  cursor: pointer;
+}
+#diagnostics p {
+  font-size: 13px;
+  margin: 5px 0;
+}
+#trace {
+  max-height: 18vh;
+  overflow: auto;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 monospace;
+  margin: 6px 0;
+}
+#diagnostics button {
+  font-size: 13px;
+  padding: 10px;
+  margin-top: 5px;
+}
+#lobby:has(details[open]) {
+  align-items: flex-start;
+}
+#copy:disabled {
+  color: #c8d3dc;
+}

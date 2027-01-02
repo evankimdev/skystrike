@@ -1,5 +1,6 @@
 import { taperStart } from '../airspace.js'
-import { room, randomCode } from './room.js'
+import { room } from './room.js'
+import { randomCode, roomCode } from './invitation.js'
 import {
   begin,
   drop,
@@ -22,10 +23,17 @@ export function session(game, sound, bots, chase) {
  <div class="brand"><svg width="41" height="26" viewBox="0 0 48 30" fill="currentColor"><path d="M0 1h17l7 10 7-10h17L24 29z"/><path d="M0 13l14 6 6 10zM48 13l-14 6-6 10z"/></svg> SKYSTRIKE</div>
  <h1>Free-for-all</h1><p id="notice" role="status"></p>
  <div id="home"><button id="retry" hidden>Retry connection</button><button id="create">Create private room</button>
- <form id="join"><input aria-label="Room code" placeholder="ROOM CODE" maxlength="16" required autocomplete="off" spellcheck="false"><button>Join</button></form>
+ <form id="join"><input aria-label="Room code" placeholder="ROOM CODE" maxlength="512" required autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"><button>Join</button></form>
  <button id="practice" class="secondary">Offline practice</button></div>
  <div id="roster" hidden><button id="copy" class="secondary"></button><pre id="players"></pre>
  <button id="start">Start match</button><button id="leave" class="secondary">Leave room</button></div>
+ <details id="diagnostics">
+ <summary>Connection diagnostics</summary>
+ <p id="networkState" role="status">No active connection</p>
+ <pre id="trace" tabindex="0" aria-label="Recent connection stages"></pre>
+ <button id="refreshSignal" class="secondary" hidden>Refresh registration</button>
+ <button id="copyTrace" class="secondary">Copy diagnostics</button>
+ </details>
  <small>SPACE  Guns　 M  Missile　 F  Flares<br>TAB  Scores　 L  Leave match</small>
  </section></div>
  <div id="inflight" hidden><div id="linkStatus" role="status" hidden></div><div id="altitudeLimit" hidden>ALTITUDE LIMIT</div><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
@@ -35,8 +43,62 @@ export function session(game, sound, bots, chase) {
   const el = (id) => layer.querySelector('#' + id)
   const field = layer.querySelector('input')
   const hint = layer.querySelector('#counter span')
-  const invitation = location.hash.slice(1).toUpperCase()
-  if (/^[A-Z2-9]{8}$/.test(invitation)) field.value = invitation
+  const trace = []
+  let registered = false,
+    relay = 'Checking relay'
+  function showState() {
+    el('networkState').textContent =
+      (hosting ? 'Host' : 'Guest') +
+      ' · ' +
+      (registered ? 'Signaling registered' : 'Signaling offline') +
+      ' · ' +
+      relay
+    el('copy').disabled = hosting && !registered
+    el('refreshSignal').hidden =
+      !hosting || phase !== 'room' || slots.length > 1
+  }
+  function record(role, stage, ...parts) {
+    if (stage === 'relay-configured') relay = 'TURN credentials loaded'
+    if (stage === 'direct-only' || stage === 'relay-unconfigured')
+      relay = 'Direct only'
+    if (stage === 'relay-credentials-unavailable')
+      relay = 'TURN settings unavailable'
+    const line = [
+      new Date().toISOString().slice(11, 19),
+      role,
+      stage,
+      ...parts,
+    ].join(' ')
+    trace.push(line)
+    if (trace.length > 60) trace.shift()
+    el('trace').textContent = trace.slice(-14).join('\n')
+    el('trace').scrollTop = el('trace').scrollHeight
+    el('copyTrace').textContent = 'Copy diagnostics'
+    showState()
+  }
+  el('copyTrace').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(trace.join('\n'))
+      el('copyTrace').textContent = 'Copied'
+    } catch {
+      el('copyTrace').textContent = 'Select and copy the log above'
+    }
+  }
+  el('refreshSignal').onclick = () => network?.renew()
+  function invitation() {
+    const next = roomCode(location.hash)
+    field.value = next
+    if (phase === 'connecting' && !hosting && next && next !== code) home()
+    if (phase !== 'home') return
+    el('retry').hidden = true
+    if (location.hash)
+      status(
+        next
+          ? 'Invitation loaded. Press Join.'
+          : 'Invalid invitation. Enter a fresh room code.',
+      )
+  }
+  window.addEventListener('hashchange', invitation)
   let phase = 'home',
     network,
     offline = false,
@@ -95,6 +157,8 @@ export function session(game, sound, bots, chase) {
     sound.clear()
   }
   function home(error) {
+    if (!error && phase !== 'home' && location.hash === '#' + code)
+      history.replaceState(history.state, '', location.href.split('#')[0])
     if (!error) resumeCode = undefined
     waiting.clear()
     el('linkStatus').hidden = true
@@ -105,15 +169,25 @@ export function session(game, sound, bots, chase) {
     offline = hosting = false
     slots = []
     local = 0
+    registered = false
+    el('refreshSignal').hidden = true
+    el('networkState').textContent = error || 'No active connection'
     screen('home', error || '5 minutes  /  Unlimited lives  /  Most kills wins')
   }
   function roster() {
+    if (!offline && phase === 'connecting')
+      history.replaceState(
+        history.state,
+        '',
+        location.href.split('#')[0] + '#' + code,
+      )
     screen(
       'room',
       hosting
         ? 'Share the code with up to three pilots.'
         : 'Waiting for host to start…',
     )
+    showState()
     el('copy').textContent = code + '   ·   Copy link'
     el('players').textContent = slots
       .map(
@@ -185,7 +259,7 @@ export function session(game, sound, bots, chase) {
       return
     }
     if (msg.type === 'resume') {
-      console.info('[SKYSTRIKE net] resuming slot', msg.local)
+      record('guest', 'resuming-slot', msg.local)
       local = msg.local
       slots = msg.slots
       start(msg.phaseSeed)
@@ -209,7 +283,7 @@ export function session(game, sound, bots, chase) {
       slots = slots.filter((i) => i !== msg.slot)
       drop(game, msg.slot)
     } else if (msg.type === 'state' && phase === 'play') {
-      if (time === duration) console.info('[SKYSTRIKE net] first snapshot')
+      if (time === duration) record('guest', 'first-snapshot')
       lastState = performance.now()
       time = msg.time
       receive(game, msg)
@@ -223,21 +297,26 @@ export function session(game, sound, bots, chase) {
     offline = false
     local = 0
     slots = [0]
-    code = host
-      ? randomCode()
-      : field.value.replace(/[\s-]+/g, '').toUpperCase()
-    if (!host) field.value = code
+    code = host ? randomCode() : roomCode(field.value)
+    if (!host && code) field.value = code
+    registered = false
+    relay = 'Checking relay'
+    record(host ? 'host' : 'guest', code ? 'code-valid' : 'invalid-code')
     if (code !== resumeCode) {
       resumeCode = code
       resumeToken = crypto.randomUUID()
     }
-    if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code))
-      return home('Enter the eight-character room code.')
+    if (!code) return home('Enter the eight-character room code.')
     screen('connecting', 'Loading network settings…')
     el('players').textContent = ''
     try {
       const channel = await room(code, host, {
         token: resumeToken,
+        trace: record,
+        online(value) {
+          registered = value
+          showState()
+        },
         current: () => attempt === id,
         status,
         wait(i) {
@@ -321,10 +400,14 @@ export function session(game, sound, bots, chase) {
     if (e.code === 'Tab') el('board').hidden = true
   })
   window.addEventListener('blur', () => (el('board').hidden = true))
-  window.addEventListener('pagehide', () => {
-    if (network || phase === 'connecting') home()
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted && (network || phase === 'connecting')) home()
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) network?.renew()
   })
   home()
+  invitation()
   function update(dt) {
     if (phase !== 'play') return
     const now = performance.now(),
