@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Vector3 } from 'three'
+import { flightSettings, fly } from '../src/flight.js'
 import { Combat } from '../src/combat/game.js'
 import {
   begin,
@@ -80,7 +81,7 @@ test('flare outcome can vary, both aircraft have the same 10 s cooldown', () => 
     assert.ok(!g.incoming(a))
   }
 })
-test('reduced missile speed and broken seeker lock outside the cone', () => {
+test('missile loses lock outside the seeker cone', () => {
   const g = round(),
     [a, b] = g.actors
   a.target = b
@@ -88,9 +89,47 @@ test('reduced missile speed and broken seeker lock outside the cone', () => {
   g.shots.fire(a, true, g)
   b.jet.position.set(900, 745, 620)
   for (let i = 0; i < 30; i++) g.shots.step(1 / 120, g)
-  assert.equal(g.shots.pool[0].speed, 213)
   assert.equal(g.shots.pool[0].target, null)
 })
+for (const bot of [false, true]) {
+  for (const boost of [false, true]) {
+    test(`${bot ? 'bot' : 'player'} missile overtakes a straight target at ${boost ? 'afterburner' : 'cruise'}`, () => {
+      const g = round()
+      const [target, shooter] = g.actors
+      const dt = 1 / 120
+      const speed =
+        flightSettings.cruiseSpeed *
+        (boost ? flightSettings.boostMultiplier : 1)
+      target.flight.speed = speed
+      target.jet.position.set(0, 1000, -450)
+      shooter.jet.position.set(0, 1000, 0)
+      shooter.jet.rotation.set(0, 0, 0)
+      shooter.human = !bot
+      shooter.velocity.set(0, 0, bot ? g.settings.botSpeed : speed).negate()
+      shooter.target = target
+      shooter.lock = 1
+      assert.ok(g.shots.fire(shooter, true, g))
+      const shot = g.shots.pool[0]
+      const previous = new Vector3()
+      let peak = 0
+      for (let i = 0; shot.life > 0 && i < 1200; i++) {
+        target.previous.copy(target.jet.position)
+        fly(target.jet, target.flight, dt, { boost }, () => 0)
+        target.velocity.copy(target.flight.velocity)
+        assert.equal(target.flight.boosting, boost)
+        assert.ok(g.incoming(target))
+        previous.copy(shot.pos)
+        g.shots.step(dt, g)
+        peak = Math.max(peak, shot.pos.distanceTo(previous) / dt)
+      }
+      assert.ok(Math.abs(peak - 426) < 1e-6)
+      assert.equal(target.hp, 0)
+      assert.equal(shooter.kills, 1)
+      assert.ok(!g.incoming(target))
+    })
+  }
+}
+
 test('reticle matches actual tracer projection during lag, rotation and orbit', () => {
   const g = round(),
     a = g.player

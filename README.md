@@ -27,7 +27,7 @@ Practice and private matches use the same spawn planner. The host shares a fresh
 
 ## Combat tuning
 
-Edit `src/combat/rules.js`. Guns fire 20 rounds/s at 1150 m/s for 12 damage per hit. Missiles use an 18° half-angle, 2.8 km range, 0.65 s acquisition, 0.85 s launch cooldown, 213 m/s top speed and 110 peak damage tapering to zero at 24 m. The seeker turns at up to 0.72 rad/s and breaks lock beyond 38°. Each flare deployment has a 68% chance per incoming missile within 900 m to divert it. The ten-second cooldown carries through respawn. The supplied Missile_AAM_01.glb is shared across rails and launches. Bot speed is 198 m/s with faster breakaways and up to 296 m/s in pursuit. Bots use simplified steering and share the player's weapon and damage rules. The simulation ticks at 120 Hz independently of rendering.
+Edit `src/combat/rules.js`. Guns fire 20 rounds/s at 1150 m/s for 12 damage per hit. Missiles use an 18° half-angle, 2.8 km range, 0.65 s acquisition, 0.85 s launch cooldown, 426 m/s top speed and 110 peak damage tapering to zero at 24 m. The seeker turns at up to 0.72 rad/s and breaks lock beyond 38°. Each flare deployment has a 68% chance per incoming missile within 900 m to divert it. The ten-second cooldown carries through respawn. The supplied Missile_AAM_01.glb is shared across rails and launches. Bot speed is 198 m/s with faster breakaways and up to 296 m/s in pursuit. Bots use simplified steering and share the player's weapon and damage rules. The simulation ticks at 120 Hz independently of rendering.
 
 ## Tuning
 

@@ -14,7 +14,7 @@ export const rules = {
   lockCone: 18,
   lockTime: 0.65,
   launchDelay: 0.85,
-  missileSpeed: 213,
+  missileSpeed: 426,
   missileTurn: 0.72,
   seekerCone: 38,
   flareCooldown: 10,
