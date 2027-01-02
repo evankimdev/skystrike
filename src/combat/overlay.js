@@ -1,6 +1,7 @@
+import { killFeed } from './feed.js'
 import { Vector3 } from 'three'
 import { clearPath } from './weapons.js'
-import { nose, muzzle } from './rules.js'
+import { gunSight } from './aim.js'
 
 export function combatHud(hud, game) {
   const p = game.player
@@ -13,15 +14,16 @@ export function combatHud(hud, game) {
     root.append(el)
     return el
   }
+  const feed = killFeed(root)
   const score = label('score'),
     countdown = label('respawn'),
-    sight = label('pipper')
+    sight = hud.querySelector('.reticle')
   const contacts = game.actors.slice(1).map((a) => {
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
     dot.setAttribute('r', 5)
     dot.setAttribute('fill', '#ff786c')
     hud.querySelector('.radar').append(dot)
-    return { a, dot, marker: label('contact') }
+    return { a, dot, marker: label('contact'), plate: label('nameplate') }
   })
   const health = hud.querySelector('#health'),
     hp = hud.querySelector('#hp'),
@@ -33,6 +35,7 @@ export function combatHud(hud, game) {
   }
   let lastHp = p.hp
   return (camera, inside) => {
+    feed(game.feed)
     const origin = p.jet.position
     if (lastHp > p.hp)
       root.animate(
@@ -57,15 +60,18 @@ export function combatHud(hud, game) {
         Math.round(y + h) +
         'px) translate(-50%,-50%)'
     }
-    v.copy(nose)
-      .multiplyScalar(550)
-      .add(muzzle)
-      .applyQuaternion(p.jet.quaternion)
-      .add(origin)
-      .project(camera)
-    sight.hidden = inside || !!p.dead || v.z > 1 || v.z < 0
-    if (!sight.hidden) place(sight, w * v.x, -h * v.y)
-    for (const { a, dot, marker } of contacts) {
+    const visible = !inside && !p.dead && gunSight(game, camera, v)
+    sight.style.visibility = visible ? 'visible' : 'hidden'
+    if (visible)
+      sight.style.transform = 'translate(' + w * v.x + 'px,' + -h * v.y + 'px)'
+    const used = []
+    for (const { a, dot, marker, plate } of contacts) {
+      plate.hidden = true
+      if (a.inactive) {
+        dot.style.display = 'none'
+        marker.hidden = true
+        continue
+      }
       v.subVectors(a.jet.position, origin)
       const distance = v.length()
       const r = game.settings.radarRange
@@ -112,6 +118,36 @@ export function combatHud(hud, game) {
               ) + '% '
           : ''
         write(marker, status + Math.round(distance) + ' m')
+        const size = Math.min(16, Math.max(11, 16 - distance * 0.002))
+        // Offset above the projected silhouette, allowing for wing span in a bank.
+        const extent =
+          (5 * h * camera.projectionMatrix.elements[5]) / Math.max(1, distance)
+        let py = y - Math.max(29, extent + 14)
+        let px = x
+        if (
+          inside &&
+          Math.abs(x) < h * 0.36 &&
+          Math.abs(y + h * 0.55) < h * 0.22
+        )
+          py = Math.min(py, -h * 0.77)
+        for (const prior of used)
+          if (Math.abs(prior.x - px) < 92 && Math.abs(prior.y - py) < 23)
+            py = prior.y - 24
+        // Leave the central heading tape clear at high elevations.
+        if (!inside && py + h < 104 && Math.abs(px) < Math.min(w * 0.44, 180)) {
+          // Keep labels with their contacts when the compass blocks the top.
+          py = y + 49
+        }
+        if (
+          py + h >= 14 &&
+          !(py + h < 135 && Math.abs(px) > w - 144 && !inside)
+        ) {
+          plate.hidden = false
+          plate.style.fontSize = size + 'px'
+          write(plate, a.name)
+          place(plate, px, py)
+          used.push({ x: px, y: py })
+        }
       }
       place(marker, x, y)
     }

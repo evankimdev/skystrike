@@ -48,7 +48,7 @@ test('lock needs line of sight, launch consumes one rail, direct kill scores onc
   acquire(a, game, 0.7)
   assert.ok(shots.fire(a, true, game))
   assert.equal(a.missiles, 3)
-  for (let i = 0; i < 240; i++) shots.step(1 / 120, game)
+  for (let i = 0; i < 300; i++) shots.step(1 / 120, game)
   assert.equal(b.hp, 0)
   assert.equal(b.dead, 5)
   damage(b, 100, a, game)
@@ -104,7 +104,8 @@ test('offline dogfight produces fire and eliminations and stays bounded', () => 
     () => -3000,
     (k) => (tally[k] = (tally[k] || 0) + 1),
   )
-  for (let i = 0; i < 7200; i++) g.tick(1 / 120, {})
+  g.settings.flareChance = 1
+  for (let i = 0; i < 36000; i++) g.tick(1 / 120, {})
   console.log(
     tally,
     g.actors.map((a) => [a.kills, a.deaths]),

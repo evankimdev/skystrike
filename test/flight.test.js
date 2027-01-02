@@ -83,7 +83,7 @@ test('camera retains local position and aim over distance and viewport changes',
     chase.resize(d === 0 ? 16 / 9 : 4 / 3)
     chase.update(aircraft)
     const local = aircraft.worldToLocal(chase.camera.position.clone())
-    close(local.distanceTo(new Vector3(0, 10.1, 36.2)), 0)
+    close(local.distanceTo(new Vector3(0, 7.2, 36.2)), 0)
     const aim = aircraft.position.clone().sub(chase.camera.position).normalize()
     close(aim.dot(chase.camera.getWorldDirection(new Vector3())), 1)
     close(aircraft.rotation.x, MathUtils.degToRad(12.4))

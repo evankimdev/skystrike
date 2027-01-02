@@ -52,6 +52,7 @@ export function pilot(a, game, dt) {
         a.evade = 1.3
     }
     if (a.evade > 0) {
+      if (game.incoming(a)) game.deploy(a)
       desired.copy(right).multiplyScalar(a.id % 2 ? 1 : -1)
       desired.y = 0.44
     } else if (a.breakTime > 0) {
@@ -97,16 +98,15 @@ export function pilot(a, game, dt) {
   goal.multiply(roll.setFromAxisAngle(back, bank))
   a.jet.quaternion.rotateTowards(goal, s.botTurn * dt)
   // Close distant gaps at pursuit speed, then slow for the pass.
-  const pursuit = target && !opening
-    ? MathUtils.smoothstep(pos.distanceTo(target.jet.position), 600, 1500)
-    : 0
-  const speed = a.evade || a.breakTime
-    ? s.botSpeed * 1.25
-    : MathUtils.lerp(s.botSpeed, s.pursuitSpeed, pursuit)
-  a.velocity
-    .copy(nose)
-    .applyQuaternion(a.jet.quaternion)
-    .multiplyScalar(speed)
+  const pursuit =
+    target && !opening
+      ? MathUtils.smoothstep(pos.distanceTo(target.jet.position), 600, 1500)
+      : 0
+  const speed =
+    a.evade || a.breakTime
+      ? s.botSpeed * 1.25
+      : MathUtils.lerp(s.botSpeed, s.pursuitSpeed, pursuit)
+  a.velocity.copy(nose).applyQuaternion(a.jet.quaternion).multiplyScalar(speed)
   pos.addScaledVector(a.velocity, dt)
   if (shoot) game.shots.fire(a, false, game)
   if (launch && game.shots.fire(a, true, game)) a.nextLaunch = a.age + 10

@@ -55,7 +55,7 @@ test('chase transform remains constant through vertical and inverted flight', ()
     assert.ok(
       plane
         .worldToLocal(chase.camera.position.clone())
-        .distanceTo(new Vector3(0, 10.1, 36.2)) < 1e-6,
+        .distanceTo(new Vector3(0, 7.2, 36.2)) < 1e-6,
     )
   }
 })

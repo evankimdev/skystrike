@@ -1,0 +1,338 @@
+import { room, randomCode } from './room.js'
+import {
+  begin,
+  drop,
+  applyInput,
+  snapshot,
+  receive,
+  smooth,
+  duration,
+  nameOf,
+  standings,
+} from './round.js'
+import './style.css'
+
+export function session(game, sound, bots, chase) {
+  const pool = game.actors.slice()
+  const layer = document.createElement('section')
+  layer.id = 'match'
+  layer.innerHTML = `
+ <div id="lobby"><section class="brief">
+ <div class="brand"><svg width="41" height="26" viewBox="0 0 48 30" fill="currentColor"><path d="M0 1h17l7 10 7-10h17L24 29z"/><path d="M0 13l14 6 6 10zM48 13l-14 6-6 10z"/></svg> SKYSTRIKE</div>
+ <h1>Free-for-all</h1><p id="notice" role="status"></p>
+ <div id="home"><button id="create">Create private room</button>
+ <form id="join"><input aria-label="Room code" placeholder="ROOM CODE" maxlength="8" required autocomplete="off" spellcheck="false"><button>Join</button></form>
+ <button id="practice" class="secondary">Offline practice</button></div>
+ <div id="roster" hidden><button id="copy" class="secondary"></button><pre id="players"></pre>
+ <button id="start">Start match</button><button id="leave" class="secondary">Leave room</button></div>
+ <small>SPACE  Guns　 M  Missile　 F  Flares<br>TAB  Scores　 L  Leave match</small>
+ </section></div>
+ <div id="inflight" hidden><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
+ <div id="counter"><span></span><meter min="0" max="10" aria-label="Flare charge"></meter></div>
+ <pre id="board" hidden></pre></div>`
+  document.body.append(layer)
+  const el = (id) => layer.querySelector('#' + id)
+  const field = layer.querySelector('input'),
+    meter = layer.querySelector('meter')
+  const hint = layer.querySelector('#counter span')
+  const invitation = location.hash.slice(1).toUpperCase()
+  if (/^[A-Z2-9]{8}$/.test(invitation)) field.value = invitation
+  let phase = 'home',
+    network,
+    offline = false,
+    hosting = false,
+    local = 0,
+    slots = [],
+    code = '',
+    time = 0
+  let lastState = 0,
+    sendIn = 0,
+    events = [],
+    attempt = 0,
+    lastBoard = '',
+    endAt = 0
+  const renderEvent = game.event
+  game.event = (kind, pos, a) => {
+    renderEvent(kind, pos, a)
+    if (hosting && network && phase === 'play')
+      events.push([kind, pos.toArray(), a.slot])
+  }
+  function screen(next, message) {
+    phase = next
+    const playing = phase === 'play'
+    document.body.classList.toggle('briefing', !playing)
+    el('lobby').hidden = playing
+    el('inflight').hidden = !playing
+    el('home').hidden = phase !== 'home'
+    el('roster').hidden = playing || phase === 'home'
+    el('notice').textContent = message
+    layer.querySelector('h1').textContent =
+      phase === 'end' ? 'Final standings' : 'Free-for-all'
+    el('copy').hidden = offline || phase === 'connecting'
+    el('leave').textContent = offline ? 'Back to lobby' : 'Leave room'
+    el('start').hidden = (!hosting && !offline) || phase === 'connecting'
+    el('start').disabled = !offline && slots.length < 2
+    el('start').textContent = phase === 'end' ? 'Play again' : 'Start match'
+    el('board').hidden = true
+    document.activeElement?.blur()
+    if (!playing) {
+      document.exitPointerLock?.()
+      chase.back = chase.cockpit = false
+      chase.look.reset()
+    }
+    sound.clear()
+  }
+  function home(error) {
+    attempt++
+    network?.close()
+    network = null
+    offline = hosting = false
+    slots = []
+    local = 0
+    screen('home', error || '5 minutes  /  Unlimited lives  /  Most kills wins')
+  }
+  function roster() {
+    screen(
+      'room',
+      hosting
+        ? 'Share the code with up to three pilots.'
+        : 'Waiting for host to start…',
+    )
+    el('copy').textContent = code + '   ·   Copy link'
+    el('players').textContent = slots
+      .map(
+        (i) =>
+          nameOf(i) +
+          (i === 0 ? '   HOST' : '') +
+          (i === local ? '   YOU' : ''),
+      )
+      .join('\n')
+  }
+  function publish() {
+    for (const i of slots)
+      if (i) network.send(i, { type: 'room', local: i, slots })
+    roster()
+  }
+  function board() {
+    return (
+      'PILOT             K    D\n' +
+      standings(game)
+        .map(
+          (a) =>
+            (a.name + (a.slot === local && !offline ? ' ◂' : '')).padEnd(16) +
+            String(a.kills).padStart(3) +
+            String(a.deaths).padStart(5),
+        )
+        .join('\n')
+    )
+  }
+  function finish() {
+    const sorted = standings(game)
+    const winners = sorted.filter((a) => a.kills === sorted[0].kills)
+    screen(
+      'end',
+      winners.length > 1
+        ? 'Tie · ' + winners.map((a) => a.name).join(', ')
+        : 'Winner · ' + sorted[0].name,
+    )
+    el('players').textContent = board()
+  }
+  function start() {
+    if (offline) slots = Array.from({ length: bots + 1 }, (_, i) => i)
+    begin(game, pool, slots, local, offline)
+    chase.chase.initialized = false
+    chase.look.reset()
+    events = []
+    sendIn = 0
+    time = duration
+    lastState = performance.now()
+    endAt = lastState + duration * 1000
+    el('clock').textContent = '05:00'
+    el('board').textContent = lastBoard = board()
+    el('warning').hidden = true
+    el('inflight').style.visibility = 'hidden'
+    screen('play', '')
+    document.body.classList.add('awaiting-frame')
+    if (hosting) network.broadcast({ type: 'start', slots })
+  }
+  function message(slot, msg) {
+    if (hosting) {
+      if (msg.type === 'input' && phase === 'play') {
+        const a = game.actors.find((a) => a.slot === slot)
+        if (a) {
+          applyInput(a, msg.keys)
+          a.received = performance.now()
+        }
+      }
+      return
+    }
+    if (msg.type === 'room' && phase !== 'play') {
+      if (
+        !Array.isArray(msg.slots) ||
+        msg.slots.length > 4 ||
+        !msg.slots.includes(msg.local)
+      )
+        throw Error()
+      local = msg.local
+      slots = msg.slots
+      roster()
+    } else if (msg.type === 'start' && ['room', 'end'].includes(phase)) {
+      start()
+    } else if (msg.type === 'drop') {
+      slots = slots.filter((i) => i !== msg.slot)
+      drop(game, msg.slot)
+    } else if (msg.type === 'state' && phase === 'play') {
+      lastState = performance.now()
+      time = msg.time
+      receive(game, msg)
+      if (time <= 0) finish()
+    }
+  }
+  async function connect(host) {
+    const id = ++attempt
+    hosting = host
+    offline = false
+    local = 0
+    slots = [0]
+    code = host ? randomCode() : field.value.trim().toUpperCase()
+    if (!/^[A-Z2-9]{8}$/.test(code))
+      return home('Enter the eight-character room code.')
+    screen('connecting', 'Connecting to room…')
+    el('players').textContent = ''
+    try {
+      const channel = await room(code, host, {
+        available: () => phase === 'room' || phase === 'end',
+        ready: roster,
+        fail: home,
+        data: message,
+        join(i) {
+          slots.push(i)
+          publish()
+        },
+        leave(i) {
+          slots = slots.filter((s) => s !== i)
+          if (phase === 'play') {
+            drop(game, i)
+            network.broadcast({ type: 'drop', slot: i })
+            if (slots.length === 1) {
+              roster()
+              el('notice').textContent =
+                'Other pilots disconnected. Waiting for players.'
+            }
+          } else publish()
+        },
+      })
+      if (attempt === id) network = channel
+      else channel.close()
+    } catch {
+      if (attempt === id) home('Signaling unavailable. Retry or fly offline.')
+    }
+  }
+  el('create').onclick = () => connect(true)
+  el('join').onsubmit = (e) => {
+    e.preventDefault()
+    connect(false)
+  }
+  el('leave').onclick = () => home()
+  el('practice').onclick = () => {
+    offline = true
+    start()
+  }
+  el('start').onclick = start
+  el('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        location.href.split('#')[0] + '#' + code,
+      )
+      el('copy').textContent = code + '   ·   Copied'
+    } catch {
+      el('notice').textContent = 'Share the code shown below.'
+    }
+  }
+  window.addEventListener('keydown', (e) => {
+    if (phase !== 'play') return
+    if (e.code === 'Tab') {
+      e.preventDefault()
+      el('board').hidden = false
+    }
+    if (e.code === 'KeyL' && !e.repeat) home()
+  })
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Tab') el('board').hidden = true
+  })
+  window.addEventListener('blur', () => (el('board').hidden = true))
+  window.addEventListener('pagehide', () => network?.close())
+  home()
+  function update(dt) {
+    if (phase !== 'play') return
+    const now = performance.now(),
+      input = sound.input
+    sendIn -= dt
+    if (hosting || offline) {
+      for (const a of game.actors)
+        if (a.human && a.id && now - a.received > 450) a.input = {}
+      // Keep host flight advancing in background tabs with throttled timers.
+      for (let elapsed = Math.min(dt, 1); elapsed > 0; elapsed -= 0.25)
+        game.step(Math.min(0.25, elapsed), input)
+      time = Math.max(0, (endAt - now) / 1000)
+      if (hosting && (sendIn <= 0 || !time)) {
+        network.broadcast(snapshot(game, time, events))
+        events = []
+        sendIn = 1 / 30
+      }
+      if (!time) return finish()
+    } else {
+      if (now - lastState > 12000) return home('Lost contact with host.')
+      if (sendIn <= 0 || input.launch || input.flare) {
+        network.send(0, {
+          type: 'input',
+          keys: [
+            input.pitch,
+            input.yaw,
+            input.roll,
+            input.boost,
+            input.fire,
+            !!input.launch,
+            !!input.flare,
+          ],
+        })
+        input.launch = input.flare = false
+        sendIn = 1 / 40
+      }
+      smooth(game, dt)
+    }
+    document.body.classList.remove('awaiting-frame')
+    el('inflight').style.visibility = ''
+    const incoming = game.incoming()
+    sound.warn(incoming)
+    el('warning').hidden = !incoming
+    const left = Math.ceil(time)
+    const timer =
+      String(Math.floor(left / 60)).padStart(2, '0') +
+      ':' +
+      String(left % 60).padStart(2, '0')
+    if (el('clock').textContent !== timer) el('clock').textContent = timer
+    const cd = game.player.flare
+    meter.max = game.settings.flareCooldown
+    meter.value = meter.max - cd
+    const text = 'F   FLARES   ' + (cd > 1e-8 ? Math.ceil(cd) + 's' : 'READY')
+    if (hint.textContent !== text) hint.textContent = text
+    if (!el('board').hidden) {
+      const value = board()
+      if (lastBoard !== value) el('board').textContent = lastBoard = value
+    }
+  }
+  let hiddenAt = 0
+  document.addEventListener('visibilitychange', () => {
+    hiddenAt = performance.now()
+    if (document.hidden)
+      Object.assign(sound.input, { pitch: 0, roll: 0, yaw: 0, boost: false })
+  })
+  setInterval(() => {
+    if (!hosting || !document.hidden || phase !== 'play') return
+    const now = performance.now()
+    update((now - hiddenAt) / 1000)
+    hiddenAt = now
+  }, 50)
+  return { update }
+}

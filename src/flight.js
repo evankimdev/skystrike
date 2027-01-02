@@ -303,6 +303,7 @@ export function fly(aircraft, flight, dt, controls, floorAt) {
 export function flightInput() {
   const keys = new Set()
   window.addEventListener('keydown', (event) => {
+    if (document.body.classList.contains('briefing')) return
     if (
       [
         'KeyW',

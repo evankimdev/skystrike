@@ -1,7 +1,7 @@
 import { MathUtils } from 'three'
 
 const headLimit = MathUtils.degToRad(140)
-const sensitivity = 0.003
+const sensitivity = 0.0015
 export class Look {
   side = -1
   constructor() {
@@ -59,10 +59,10 @@ export class Look {
   }
 
   update(dt) {
-    if (this.idle < 2) {
+    if (this.idle < 1) {
       this.idle += dt
-      if (this.idle >= 2) {
-        dt = this.idle - 2
+      if (this.idle >= 1) {
+        dt = this.idle - 1
         this.center()
       }
     }
@@ -94,6 +94,7 @@ export function bindLook(view, canvas) {
     if (locked()) look.move(e.movementX, e.movementY, view.cockpit)
   })
   window.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('briefing')) return
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
     if (e.code === 'Escape' && locked()) document.exitPointerLock()
     if (e.code === 'KeyC') {

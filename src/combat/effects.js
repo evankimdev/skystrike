@@ -125,6 +125,14 @@ export function effects(scene, jet, interior, missile, game, sound) {
     velocity: new T.Vector3(),
     life: 0,
   }))
+  const light = new T.PointLight(0xff9636, 0, 155)
+  scene.add(light)
+  const fragments = batch(
+    scene,
+    new T.BoxGeometry(),
+    new T.MeshStandardMaterial({ color: 0x493937 }),
+    100,
+  )
   let cursor = 0
   function emit(pos, duration, size, c, hot, speed) {
     const p = sparks[cursor++ % sparks.length]
@@ -133,8 +141,10 @@ export function effects(scene, jet, interior, missile, game, sound) {
     p.size = size
     p.color = c
     p.hot = hot
+    p.type = null
     p.velocity.randomDirection().multiplyScalar(speed * Math.random())
     if (!hot) p.velocity.y += 4
+    return p
   }
   game.event = (kind, pos, a) => {
     if (kind === 'respawn') return
@@ -152,17 +162,50 @@ export function effects(scene, jet, interior, missile, game, sound) {
     sound.play(kind, jet.position.distanceTo(pos))
     if (kind === 'launch') emit(pos, 0.18, 4, 0xffba53, true, 0)
     if (kind === 'hit') emit(pos, 0.13, 7, 0xffb02d, true, 0)
+    if (kind === 'flare') {
+      for (const sign of [-1, 1])
+        for (let n = 0; n < 4; n++) {
+          const p = emit(pos, 1.5 + n * 0.12, 4, 0xffeab5, true, 0)
+          p.type = 'flare'
+          p.velocity
+            .set(sign * (26 + n * 9), -8 - n * 6, 20)
+            .applyQuaternion(a.jet.quaternion)
+            .addScaledVector(a.velocity, 0.58)
+        }
+    }
     if (kind === 'blast' || kind === 'destroy') {
-      for (let i = 0; i < 16; i++) {
+      const large = kind === 'destroy'
+      const scale = large ? 1 : 0.52
+      light.position.copy(pos)
+      light.intensity = 12000 * scale
+      for (let i = 0; i < (large ? 26 : 12); i++) {
+        const p = emit(
+          pos,
+          scale * (0.36 + Math.random() * 0.65),
+          scale * (16 + Math.random() * 17),
+          0xffca52,
+          true,
+          35,
+        )
+        p.type = 'fire'
         emit(
           pos,
-          0.28 + Math.random() * 0.53,
-          17,
-          i % 2 ? 0xff6810 : 0xffca52,
-          true,
-          53,
+          scale * (2 + Math.random()),
+          scale * 34,
+          large ? 0x322f30 : 0x756963,
+          false,
+          24,
         )
-        emit(pos, 1.4 + Math.random(), 29, 0x383639, false, 27)
+        emit(pos, 0.45 + Math.random(), 2.2, 0xffab42, true, 105).type = 'spark'
+        if (large)
+          emit(
+            pos,
+            1 + Math.random(),
+            0.48 + Math.random(),
+            0,
+            false,
+            64,
+          ).type = 'debris'
       }
     }
   }
@@ -170,10 +213,17 @@ export function effects(scene, jet, interior, missile, game, sound) {
     temp = new T.Vector3()
   return (dt, camera) => {
     const q = camera.quaternion
+    light.intensity *= Math.exp(-dt * 8)
+    fragments.count = 0
+    if (game.resetEffects) {
+      game.resetEffects = false
+      for (const p of sparks) p.life = 0
+      light.intensity = 0
+    }
     for (const mesh of racks) mesh.count = game.player.missiles
     for (const { a, group, stores } of bots) {
       const d = a.jet.position.distanceTo(jet.position)
-      a.jet.visible = !a.dead && d < 5500
+      a.jet.visible = !a.inactive && !a.dead && d < 5500
       if (!a.jet.visible) continue
       for (let i = 1; i < group.children.length; i++)
         group.children[i].visible = d < 650
@@ -207,6 +257,32 @@ export function effects(scene, jet, interior, missile, game, sound) {
       if (p.life <= 0) continue
       p.pos.addScaledVector(p.velocity, dt)
       const f = p.life / p.duration
+      if (p.type === 'flare' || p.type === 'debris' || p.type === 'spark') {
+        p.velocity.y -= dt * 19
+        if (p.type === 'debris') {
+          rotation.setFromAxisAngle(nose, p.life * 13)
+          push(fragments, p.pos, rotation, p.size, 0.32, 0.6)
+          continue
+        }
+        if (p.type === 'flare') {
+          p.velocity.multiplyScalar(Math.exp(-dt * 2))
+          if (Math.floor((p.life + dt) * 20) !== Math.floor(p.life * 20))
+            emit(p.pos, 0.95, 4, 0xdcd9ce, false, 2)
+          flame.draw(p.pos, q, 9, 0xff7e24, f * 0.67)
+        }
+        flame.draw(p.pos, q, p.size, p.color, Math.min(1, f * 4))
+        continue
+      }
+      if (p.type === 'fire') {
+        flame.draw(
+          p.pos,
+          q,
+          p.size * Math.sqrt(1 - f),
+          f > 0.8 ? 0xffec9a : f > 0.5 ? 0xff7216 : 0xd53208,
+          f * 0.64,
+        )
+        continue
+      }
       ;(p.hot ? flame : cloud).draw(
         p.pos,
         q,

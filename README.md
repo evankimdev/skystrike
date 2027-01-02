@@ -1,20 +1,29 @@
-# SKYSTRIKE · Combat Foundations
+# SKYSTRIKE · Free-for-all
 
 The runtime loads `F16C_Block50_Interior.glb`. The original `F16C_Block50.glb` is retained as a backup outside the production bundle. Cockpit rendering shares the upgraded geometry with the exterior and uses the Pilot_Eye anchor. The two MFDs, combiner and attitude card use live textures. The needles, heading card, throttle and stick rotate about their supplied pivots. Gauge scales are approximate.
 
 Run `npm ci` and `npm run dev` with Node.js 22.12+ and use the printed URL in a WebGL 2 browser with DecompressionStream. Run `node --test` to exercise the flight model, chase framing, terrain clearance and instruments.
 
 - W pitches down and S pitches up. A yaws left and D yaws right. Q rolls left and E rolls right. Combine them to steer around local axes. Releasing brakes manual rotation. A bank redirects lift and turns the aircraft. Inverted flight needs compensation.
-- Click to capture the pointer and press Escape to release. Move the mouse to orbit or turn your head, including while holding B. After two idle seconds the camera eases back over 0.48 seconds. B and C reset mouse offsets.
+- Click to capture the pointer and press Escape to release. Move the mouse to orbit or turn your head, including while holding B. After one idle second the camera eases back over 0.48 seconds. B and C reset mouse offsets.
 - Press C to toggle cockpit view. Hold B in either mode to look back and release to return. B selects an external nose view in chase mode and an over-the-shoulder view in cockpit mode. The cockpit renders in aircraft-local coordinates with a separate depth pass. B alternates shoulders. The glass carries heading, speed and altitude. The panel shows attitude, north-up radar, vertical speed in feet per minute, boost, health and remaining stores.
-- Either Shift key activates afterburner. A full charge lasts 8 seconds and recharges in 16 seconds. Release Shift after depletion before reactivating. Hidden tabs pause the simulation.
-- The radar is north-up. The compass measures the projected nose direction from north and holds the previous reading at vertical. Airspeed is in knots and altitude in feet above the river datum. Red radar contacts cover 4 km. Edge arrows indicate off-screen aircraft. The small white ring marks the gun line at 550 m. Free look does not steer weapons.
-- Hold left mouse to fire. Keep an opponent in the forward cone until the amber indicator reads LOCK, then right-click to launch. The first click also captures the pointer and enables synthesized audio.
-- Offline free-for-all starts with three bots. Use `?bots=0` for solo flight or set 1–6 opponents. Terrain and midair impacts are lethal. After five seconds the aircraft returns with 100 HP, 480 rounds and four missiles. K/D lasts until reload.
+- Either Shift key activates afterburner. A full charge lasts 8 seconds and recharges in 16 seconds. Release Shift after depletion before reactivating. Keep the host tab visible to minimize timer throttling.
+- The radar is north-up. The compass measures the projected nose direction from north and holds the previous reading at vertical. Airspeed is in knots and altitude in feet above the river datum. Red radar contacts cover 4 km. Edge arrows indicate off-screen aircraft. The chase reticle projects the barrel axis through the active camera, including lag and orbit. It uses the forward depth of an aligned aircraft or 800 m without one. It hides when outside the view and does not predict target motion.
+- Hold Space for guns. Press M when LOCK appears. F releases flares. N is reserved. Click or use the keyboard to enable synthesized audio.
+- The timer above the compass counts down from 05:00. K/D and the five-second kill feed appear on the left. The external radar sits on the right. Pilot labels use assigned callsigns. Hold Tab for scores and press L to leave. Five-minute matches have unlimited lives and five-second respawns with 100 HP, 480 rounds and four missiles. Equal top scores tie. The host starts rematches.
+- Choose offline practice for three bots. Use `?bots=0` for solo flight or set 1–6 opponents. Terrain and midair impacts are lethal.
+
+## Private rooms
+
+Choose Create private room and share the eight-character code or click it to copy the invitation. Open the link and choose Join or enter the code manually. Rooms are for 2–4 players. Anyone with the code can enter before the match. No account is required. The host must remain connected. Leave and create a new room if the host exits.
+
+GitHub Pages serves static files. PeerJS Cloud provides signaling with Google STUN and PeerJS TURN defaults. WebRTC peers can learn one another's network addresses. Use trusted participants. Public services can be unavailable or blocked. Optional build variables `VITE_SIGNAL_HOST` and `VITE_SIGNAL_PORT` select a self-hosted PeerServer at the root path with TLS for HTTPS sites. Changing signaling alone does not change ICE servers.
+
+Guests send control inputs over ordered WebRTC data channels. The host runs flight and combat and distributes snapshots and effects up to 30 times per second. Clients smooth corrections and extrapolate for up to 100 ms. High latency affects control response. No host migration or mid-match joining. Scores are per match.
 
 ## Combat tuning
 
-Edit `src/combat/rules.js`. Guns fire 20 rounds/s at 1150 m/s for 12 damage per hit. Missiles use an 18° half-angle, 2.8 km range, 0.65 s acquisition, 0.85 s launch cooldown, 640 m/s top speed and 110 peak damage tapering to zero at 24 m. The supplied Missile_AAM_01.glb is shared across rails and launches. Bot speed is 198 m/s with faster breakaways and up to 296 m/s in pursuit. Bots use simplified steering and share the player's weapon and damage rules. The simulation ticks at 120 Hz independently of rendering.
+Edit `src/combat/rules.js`. Guns fire 20 rounds/s at 1150 m/s for 12 damage per hit. Missiles use an 18° half-angle, 2.8 km range, 0.65 s acquisition, 0.85 s launch cooldown, 213 m/s top speed and 110 peak damage tapering to zero at 24 m. The seeker turns at up to 0.72 rad/s and breaks lock beyond 38°. Each flare deployment has a 68% chance per incoming missile within 900 m to divert it. The ten-second cooldown carries through respawn. The supplied Missile_AAM_01.glb is shared across rails and launches. Bot speed is 198 m/s with faster breakaways and up to 296 m/s in pursuit. Bots use simplified steering and share the player's weapon and damage rules. The simulation ticks at 120 Hz independently of rendering.
 
 ## Tuning
 

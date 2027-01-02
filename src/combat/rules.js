@@ -14,9 +14,12 @@ export const rules = {
   lockCone: 18,
   lockTime: 0.65,
   launchDelay: 0.85,
-  missileSpeed: 640,
-  missileTurn: 2.6,
-  missileLife: 7,
+  missileSpeed: 213,
+  missileTurn: 0.72,
+  seekerCone: 38,
+  flareCooldown: 10,
+  flareChance: 0.68,
+  missileLife: 10,
   blastRadius: 24,
   missileDamage: 110,
   botSpeed: 198,
@@ -96,6 +99,7 @@ export function fresh(s) {
     gun: 0,
     launch: 0,
     flash: 0,
+    flare: 0,
     target: null,
     lock: 0,
     burst: 0,
@@ -105,7 +109,7 @@ export function fresh(s) {
     age: 0,
   }
 }
-export function damage(actor, amount, owner, game) {
+export function damage(actor, amount, owner, game, weapon = 'collision') {
   if (actor.dead) return
   actor.hp = Math.max(0, actor.hp - amount)
   if (!actor.hp) {
@@ -113,6 +117,15 @@ export function damage(actor, amount, owner, game) {
     actor.deaths++
     actor.flash = 0
     if (owner && owner !== actor) owner.kills++
+    if (game.feed) {
+      game.feed.unshift({
+        killer: owner?.name ?? 'Terrain',
+        victim: actor.name,
+        weapon,
+        life: 5,
+      })
+      game.feed.length = Math.min(4, game.feed.length)
+    }
     game.event('destroy', actor.jet.position, actor)
   } else game.event('hit', actor.jet.position, actor)
 }

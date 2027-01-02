@@ -42,7 +42,7 @@ test('B and C select the correct eye on the first frame through a full roll', ()
         const direction = rig.camera
           .getWorldDirection(new Vector3())
           .applyQuaternion(jet.quaternion.clone().invert())
-        assert.ok(back ? direction.z > 0.74 : direction.z < -0.9)
+        assert.ok(back ? direction.z > 0.74 : direction.z < -0.45)
       }
     }
   }
@@ -51,7 +51,7 @@ test('B and C select the correct eye on the first frame through a full roll', ()
 test('free look clamps only cockpit yaw, alternates shoulders and retraces each turn', () => {
   const head = new Look()
   head.move(1000, 0, false)
-  assert.equal(head.yaw, -3)
+  assert.equal(head.yaw, -1.5)
   head.move(1000, 0, true)
   const limit = (140 * Math.PI) / 180
   assert.ok(Math.abs(head.yaw + limit) < 1e-10)
@@ -71,18 +71,18 @@ test('free look clamps only cockpit yaw, alternates shoulders and retraces each 
   }
 })
 
-test('mouse motion is immediate, inactivity returns to current view after two seconds', () => {
+test('mouse motion is immediate, inactivity returns to current view after one second', () => {
   for (const back of [false, true]) {
     const look = new Look()
     look.turn(back)
     look.update(0.24)
     const start = look.yaw
-    look.move(300, 120, true)
-    look.update(1.99)
-    assert.ok(Math.abs(look.yaw - start + 0.9) < 1e-9)
+    look.move(300, 240, true)
+    look.update(0.99)
+    assert.ok(Math.abs(look.yaw - start + 0.45) < 1e-9)
     assert.ok(look.pitch < 0)
     look.update(0.25)
-    assert.ok(look.yaw > start - 0.9 && look.yaw < start)
+    assert.ok(look.yaw > start - 0.45 && look.yaw < start)
     look.update(0.25)
     assert.equal(look.yaw, start)
     look.reset()
@@ -113,7 +113,7 @@ test('orbit in either external view keeps radius and projected centre without st
     rig.camera.updateMatrixWorld()
     const center = jet.position.clone().project(rig.camera)
     const start = rig.camera.position.clone()
-    rig.look.move(500, 155, false)
+    rig.look.move(1000, 310, false)
     rig.update(jet, 0.1)
     rig.camera.updateMatrixWorld()
     assert.ok(rig.camera.position.distanceTo(start) > 25)

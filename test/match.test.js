@@ -1,0 +1,141 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Object3D, Vector3 } from 'three'
+import { Combat } from '../src/combat/game.js'
+import {
+  begin,
+  snapshot,
+  receive,
+  smooth,
+  applyInput,
+  drop,
+  standings,
+  duration,
+} from '../src/match/round.js'
+import { gunSight } from '../src/combat/aim.js'
+import { ChaseCamera } from '../src/chase-camera.js'
+function round(local = 0) {
+  const g = new Combat(new Object3D(), () => -1000)
+  begin(g, g.actors, [0, 1], local, false)
+  return g
+}
+test('host input, state mapping, incoming warning, death and rematch', () => {
+  const g = round(),
+    guest = round(1)
+  assert.equal(duration, 300)
+  const [a, b] = g.actors
+  b.jet.position.x = a.jet.position.x // aligned gun pass
+  applyInput(b, [0, 0, 0, false, false, false, false])
+  for (let i = 0; i < 96; i++) g.tick(1 / 120, {})
+  g.tick(1 / 120, { launch: true })
+  receive(guest, JSON.parse(JSON.stringify(snapshot(g, 299, []))))
+  assert.equal(guest.player.slot, 1)
+  assert.ok(guest.incoming())
+  assert.equal(guest.actors[1].missiles, 3)
+  const old = guest.player.jet.position.clone()
+  smooth(guest, 0.016)
+  assert.ok(old.distanceTo(guest.player.jet.position) > 0)
+  applyInput(b, [99, 0, 0, true, true, true, true])
+  assert.equal(b.input.pitch, 0)
+  for (let i = 0; i < 220; i++) g.tick(1 / 120, { fire: true })
+  assert.equal(standings(g)[0], a)
+  assert.ok(b.dead && a.kills === 1)
+  receive(guest, snapshot(g, 297, []))
+  assert.equal(guest.player.deaths, 1)
+  for (let i = 0; i < 620; i++) g.tick(1 / 120, {})
+  receive(guest, snapshot(g, 292, []))
+  assert.equal(guest.player.hp, 100)
+  begin(g, g.actors, [0, 1], 0, false)
+  assert.equal(a.kills, 0)
+  drop(g, 1)
+  assert.equal(g.actors.length, 1)
+})
+test('flare outcome can vary, both aircraft have the same 10 s cooldown', () => {
+  const g = round()
+  for (const a of g.actors) {
+    const r = g.shots.pool[0]
+    Object.assign(r, { life: 1, target: a })
+    r.pos.copy(a.jet.position)
+    assert.ok(g.deploy(a, () => 0.99))
+    assert.ok(g.incoming(a))
+    assert.ok(!g.deploy(a))
+    r.life = 0
+    a.jet.position.x = 5000 * a.id
+  }
+  for (let i = 0; i < 1199; i++) g.tick(1 / 120, {})
+  for (const a of g.actors) assert.ok(!g.deploy(a))
+  g.tick(1 / 120, {})
+  for (const a of g.actors) {
+    const r = g.shots.pool[0]
+    Object.assign(r, { life: 1, target: a })
+    r.pos.copy(a.jet.position)
+    assert.ok(g.deploy(a, () => 0))
+    assert.ok(!g.incoming(a))
+  }
+})
+test('reduced missile speed and broken seeker lock outside the cone', () => {
+  const g = round(),
+    [a, b] = g.actors
+  a.target = b
+  a.lock = 1
+  g.shots.fire(a, true, g)
+  b.jet.position.set(900, 0, 620)
+  for (let i = 0; i < 30; i++) g.shots.step(1 / 120, g)
+  assert.equal(g.shots.pool[0].speed, 213)
+  assert.equal(g.shots.pool[0].target, null)
+})
+test('reticle matches actual tracer projection during lag, rotation and orbit', () => {
+  const g = round(),
+    a = g.player
+  drop(g, 1)
+  const chase = new ChaseCamera(),
+    cam = chase.camera,
+    v = new Vector3()
+  chase.resize(16 / 9)
+  chase.update(a.jet)
+  a.jet.rotation.set(0.035, 0.046, 0.15)
+  chase.update(a.jet, 0.016)
+  cam.rotateY(0.07)
+  cam.updateMatrixWorld()
+  assert.ok(gunSight(g, cam, v))
+  g.shots.fire(a, false, g)
+  const r = g.shots.pool[0]
+  assert.ok(
+    v.distanceTo(r.pos.clone().addScaledVector(r.dir, 800).project(cam)) < 1e-9,
+  )
+  cam.rotateY(Math.PI)
+  cam.updateMatrixWorld()
+  assert.ok(!gunSight(g, cam, v))
+})
+
+test('host feed preserves weapon, callsigns and expiry on each client', () => {
+  for (const missile of [true, false]) {
+    const g = round(),
+      guest = round(1)
+    const [a, b] = g.actors
+    a.target = b
+    a.lock = 1
+    if (!missile) {
+      b.hp = 12
+      b.jet.position.x = a.jet.position.x
+    }
+    assert.ok(g.shots.fire(a, missile, g))
+    for (let i = 0; i < 420 && !b.dead; i++) g.tick(1 / 120, {})
+    assert.equal(g.feed.length, 1)
+    receive(guest, JSON.parse(JSON.stringify(snapshot(g, 297, []))))
+    assert.deepEqual(guest.feed, g.feed)
+    assert.equal(guest.feed[0].killer, 'Falcon 1')
+    assert.equal(guest.feed[0].victim, 'Falcon 2')
+    assert.equal(guest.feed[0].weapon, missile ? 'missile' : 'gun')
+    for (let i = 0; i < 602; i++) g.tick(1 / 120, {})
+    receive(guest, snapshot(g, 292, []))
+    assert.equal(guest.feed.length, 0)
+  }
+})
+
+test('four pilots can pass through spawn lanes without automatic collisions', () => {
+  const g = new Combat(new Object3D(), () => -1000)
+  begin(g, g.actors, [0, 1, 2, 3], 0, false)
+  for (let i = 0; i < 500; i++) g.tick(1 / 120, {})
+  assert.ok(g.actors.every((a) => a.hp === 100))
+})

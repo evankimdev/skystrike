@@ -12,23 +12,46 @@ export function combatInput(canvas) {
     }
     if (audio.state === 'suspended') audio.resume()
   }
-  canvas.addEventListener('mousedown', (e) => {
+  window.addEventListener('pointerdown', unlock)
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches?.('input,button') || e.metaKey || e.ctrlKey) return
+    if (e.code === 'Space') e.preventDefault()
+    if (e.repeat) return
     unlock()
-    if (e.button === 0) input.fire = true
-    if (e.button === 2) input.launch = true
+    if (e.code === 'Space') input.fire = true
+    if (e.code === 'KeyM') input.launch = true
+    if (e.code === 'KeyF') input.flare = true
   })
   const clear = () => {
-    input.fire = input.launch = false
+    input.fire = input.launch = input.flare = false
   }
-  window.addEventListener('mouseup', (e) => {
-    if (e.button === 0) input.fire = false
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') input.fire = false
   })
   window.addEventListener('blur', clear)
-  document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement) clear()
-  })
+  document.addEventListener('visibilitychange', clear)
+  let next = 0
   return {
     input,
+    clear,
+    warn(active) {
+      if (!active) {
+        next = 0
+        return
+      }
+      if (!audio || audio.currentTime < next) return
+      const t = audio.currentTime
+      next = t + 0.55
+      const beep = audio.createOscillator(),
+        gain = audio.createGain()
+      beep.frequency.setValueAtTime(980, t)
+      beep.frequency.setValueAtTime(740, t + 0.09)
+      gain.gain.setValueAtTime(0.12, t)
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.23)
+      beep.connect(gain).connect(audio.destination)
+      beep.start(t)
+      beep.stop(t + 0.24)
+    },
     play(kind, distance) {
       const preset = tones[kind]
       if (!audio || !preset || distance > 2600) return

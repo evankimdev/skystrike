@@ -108,7 +108,7 @@ test('camera trails turns, follows loops continuously and returns to the approve
     near(
       jet
         .worldToLocal(chase.camera.position.clone())
-        .distanceTo(new Vector3(0, 10.1, 36.2)),
+        .distanceTo(new Vector3(0, 7.2, 36.2)),
       0,
       0.0001,
     )

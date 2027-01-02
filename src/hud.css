@@ -31,12 +31,12 @@
 .radar {
   width: clamp(90px, calc(13.8 * var(--unit)), 290px);
   top: calc(var(--edge) * 0.54);
-  left: calc(var(--edge) * 0.65);
+  right: calc(var(--edge) * 0.65);
   font-size: 16px;
   filter: drop-shadow(0 1px 3px #10283b63);
 }
 .compass {
-  top: clamp(10px, 2.5vh, 48px);
+  top: clamp(36px, 5.8vh, 70px);
   left: 50%;
   transform: translateX(-50%);
   width: clamp(315px, calc(27 * var(--unit)), 610px);
@@ -159,9 +159,7 @@
 }
 @media (max-width: 700px) {
   .compass {
-    width: min(72vw, 300px);
-    top: 16px;
-    left: 60%;
+    width: min(44vw, 300px);
   }
   .radar {
     width: clamp(72px, 21vw, 110px);
@@ -208,8 +206,11 @@
   position: absolute;
 }
 .score {
-  right: 2vw;
-  top: 3vh;
+  left: 2vw;
+  top: 2vh;
+  background: #081f36bc;
+  padding: 6px 11px;
+  border-radius: 3px;
   white-space: pre;
   letter-spacing: 0.09em;
 }
@@ -221,19 +222,6 @@
   padding: 0.5em 1em;
   letter-spacing: 0.13em;
   font-size: 1.5em;
-}
-.pipper {
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid white;
-  border-radius: 50%;
-  box-shadow: 0 0 2px #111;
-}
-.pipper::before {
-  content: '';
-  position: absolute;
-  inset: 5px;
-  background: white;
 }
 .contact {
   height: 0;
@@ -258,8 +246,8 @@
   color: #ffeb95;
 }
 .target::before {
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
@@ -270,4 +258,52 @@
   width: 17px;
   height: 17px;
   clip-path: polygon(0 0, 100% 50%, 0 100%, 26% 50%);
+}
+.nameplate,
+.feed > div {
+  background: #091d32b8;
+  border-radius: 3px;
+  white-space: nowrap;
+  padding: 2px 7px;
+}
+.nameplate {
+  letter-spacing: 0.03em;
+  border-bottom: 2px solid #ff8874;
+}
+.feed {
+  top: calc(2vh + 2.6em);
+  left: 2vw;
+  font-weight: 600;
+}
+.feed > div:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  margin-bottom: 4px;
+}
+.feed svg {
+  width: 26px;
+  height: 19px;
+  fill: #ffcc7d;
+}
+.feed span:last-child {
+  color: #ffac9e;
+}
+@media (max-width: 700px) {
+  .feed {
+    top: 12vh;
+    font-size: 10px;
+  }
+  .feed > div:not([hidden]) {
+    gap: 3px;
+  }
+  .feed svg {
+    width: 17px;
+  }
+}
+
+.awaiting-frame #hud,
+.awaiting-frame #combat {
+  visibility: hidden;
 }

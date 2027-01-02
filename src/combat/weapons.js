@@ -78,7 +78,7 @@ export class Rounds {
       r.life = s.missileLife
       r.target = a.target
       r.generation = r.target.generation
-      r.speed = Math.max(180, a.velocity.length())
+      r.speed = Math.min(s.missileSpeed, Math.max(180, a.velocity.length()))
       r.dir
         .addScaledVector(
           offset.set(0, -1, 0).applyQuaternion(a.jet.quaternion),
@@ -115,14 +115,19 @@ export class Rounds {
           aim
             .addScaledVector(
               t.velocity,
-              Math.min(0.7, aim.length() / s.missileSpeed),
+              Math.min(
+                0.35,
+                aim.length() /
+                  Math.max(1, s.missileSpeed - t.velocity.dot(r.dir)),
+              ),
             )
             .normalize()
           turn.setFromUnitVectors(r.dir, aim)
           const angle = 2 * Math.acos(Math.min(1, turn.w))
           if (angle > s.missileTurn * dt)
             turn.slerp(identity, 1 - (s.missileTurn * dt) / angle)
-          r.dir.applyQuaternion(turn).normalize()
+          if (angle > MathUtils.degToRad(s.seekerCone)) r.target = null
+          else r.dir.applyQuaternion(turn).normalize()
         }
         r.speed = Math.min(s.missileSpeed, r.speed + dt * 415)
         if (Math.floor(r.age * 30) !== Math.floor((r.age - dt) * 30))
@@ -156,9 +161,11 @@ export class Rounds {
                   (1 - MathUtils.smoothstep(d, 8, s.blastRadius)),
                 r.owner,
                 game,
+                'missile',
               )
           }
-        } else if (victim && !ground) damage(victim, s.gunDamage, r.owner, game)
+        } else if (victim && !ground)
+          damage(victim, s.gunDamage, r.owner, game, 'gun')
       }
     }
   }

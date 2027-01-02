@@ -8,6 +8,11 @@
     "build": "vite build",
     "preview": "vite preview"
   },
-  "dependencies": { "three": "0.188.0" },
-  "devDependencies": { "vite": "6.4.3" }
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.3"
+  }
 }

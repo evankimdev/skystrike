@@ -5,7 +5,7 @@ export const chaseSettings = {
   lagSeconds: 0.22,
   boomSeconds: 0.075,
   response: 9,
-  height: 10.1,
+  height: 7.2,
   distance: 36.2,
   targetOffset: new Vector3(0, 0, 0),
   imageScale: 0.85,

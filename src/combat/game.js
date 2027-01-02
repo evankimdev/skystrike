@@ -61,6 +61,7 @@ export class Combat {
     this.flight = new Flight()
     this.actors = [this.player]
     this.shots = new Rounds()
+    this.feed = []
     this.remainder = 0
     for (let id = 1; id <= this.settings.bots; id++) {
       const a = fighter(new Object3D(), id, this.settings)
@@ -68,9 +69,43 @@ export class Combat {
       this.place(a)
     }
   }
+  deploy(a, random = Math.random) {
+    if (a.dead || a.flare > 1e-8) return false
+    a.flare = this.settings.flareCooldown
+    for (const r of this.shots.pool) {
+      if (
+        r.life <= 0 ||
+        r.target !== a ||
+        r.pos.distanceToSquared(a.jet.position) > 900 ** 2
+      )
+        continue
+      if (random() < this.settings.flareChance) {
+        r.target = null
+        r.dir.y -= 0.22
+        r.dir.normalize()
+      }
+    }
+    this.event('flare', a.jet.position, a)
+    return true
+  }
+  incoming(a = this.player) {
+    return !a.dead && this.shots.pool.some((r) => r.life > 0 && r.target === a)
+  }
   place(a) {
     const p = this.player.jet
-    if (!a.id) {
+    if (a.human) {
+      const angle = ([0, 2, 1, 3][a.slot] * Math.PI) / 2
+      // Offset opposing lanes so pilots can pass without an inevitable collision.
+      a.jet.position
+        .set(14, 0, 620)
+        .applyAxisAngle(vertical, angle)
+        .add(this.spawn)
+      const pos = a.jet.position
+      pos.y = Math.max(pos.y, this.height(pos.x, -pos.z) + 300)
+      a.jet.rotation.set(0, angle, 0)
+      a.flight = new Flight()
+      if (!a.id) this.flight = a.flight
+    } else if (!a.id) {
       a.jet.position.copy(this.spawn)
       a.jet.quaternion.copy(this.attitude)
       this.flight = new Flight()
@@ -108,12 +143,16 @@ export class Combat {
     }
   }
   tick(dt, controls) {
+    for (const entry of this.feed) entry.life -= dt
+    while (this.feed.at(-1)?.life <= 0) this.feed.pop()
     for (const a of this.actors) {
       a.previous.copy(a.jet.position)
+      a.flare = Math.max(0, a.flare - dt)
       if (a.dead) {
+        if (a.input) a.input.launch = a.input.flare = false
         a.dead -= dt
         if (a.dead <= 1e-8) {
-          Object.assign(a, fresh(this.settings))
+          Object.assign(a, fresh(this.settings), { flare: a.flare })
           a.generation++
           this.place(a)
           this.event('respawn', a.jet.position, a)
@@ -124,18 +163,24 @@ export class Combat {
       for (const key of ['flash', 'gun', 'launch'])
         a[key] = Math.max(0, a[key] - dt)
       acquire(a, this, dt)
-      if (a.id) pilot(a, this, dt)
+      if (a.id && !a.human) pilot(a, this, dt)
       else {
-        fly(a.jet, this.flight, dt, controls, open)
-        a.velocity.copy(this.flight.velocity)
-        if (controls.fire) this.shots.fire(a, false, this)
-        if (controls.launch) {
+        const flight = a.human ? a.flight : this.flight
+        const input = a.id ? a.input : controls
+        fly(a.jet, flight, dt, input, open)
+        a.velocity.copy(flight.velocity)
+        if (input.flare) {
+          this.deploy(a)
+          input.flare = false
+        }
+        if (input.fire) this.shots.fire(a, false, this)
+        if (input.launch) {
           this.shots.fire(a, true, this)
-          controls.launch = false
+          input.launch = false
         }
       }
       if (terrainHit(a.jet, this.height))
-        damage(a, this.settings.health, null, this)
+        damage(a, this.settings.health, null, this, 'terrain')
       if (
         a.hp > 0 &&
         a.hp <= 60 &&
@@ -147,4 +192,5 @@ export class Combat {
     this.shots.step(dt, this)
   }
 }
+const vertical = new Vector3(0, 1, 0)
 const forward = new Vector3(0, 0, -1)
