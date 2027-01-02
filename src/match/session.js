@@ -1,3 +1,6 @@
+import { controllerUI } from './controller.js'
+import { mergeControls } from '../gamepad.js'
+import { stickLook } from '../look.js'
 import { taperStart } from '../airspace.js'
 import { room } from './room.js'
 import { randomCode, roomCode } from './invitation.js'
@@ -14,7 +17,7 @@ import {
 } from './round.js'
 import './style.css'
 
-export function session(game, sound, bots, chase) {
+export function session(game, sound, bots, chase, controls) {
   const pool = game.actors.slice()
   const layer = document.createElement('section')
   layer.id = 'match'
@@ -131,7 +134,29 @@ export function session(game, sound, bots, chase) {
     if (hosting && network && phase === 'play')
       events.push([kind, pos.toArray(), a.slot])
   }
+  let pausedAt = 0,
+    keyBoard = false
+  const ui = controllerUI(
+    layer,
+    () => menu(false),
+    () => home(),
+  )
+  function menu(open) {
+    if (open === !!chase.menuOpen) return
+    if (offline) {
+      if (open) pausedAt = performance.now()
+      else endAt += performance.now() - pausedAt
+    }
+    chase.menuOpen = open
+    ui.show(open, offline)
+    sound.clear()
+    keyBoard = false
+    el('board').hidden = true
+  }
   function screen(next, message) {
+    menu(false)
+    keyBoard = false
+    chase.keyBack = false
     phase = next
     const playing = phase === 'play'
     document.body.classList.toggle('briefing', !playing)
@@ -390,16 +415,20 @@ export function session(game, sound, bots, chase) {
   }
   window.addEventListener('keydown', (e) => {
     if (phase !== 'play') return
+    if (chase.menuOpen) {
+      if (e.code === 'Escape') menu(false)
+      return
+    }
     if (e.code === 'Tab') {
       e.preventDefault()
-      el('board').hidden = false
+      keyBoard = true
     }
     if (e.code === 'KeyL' && !e.repeat) home()
   })
   window.addEventListener('keyup', (e) => {
-    if (e.code === 'Tab') el('board').hidden = true
+    if (e.code === 'Tab') keyBoard = false
   })
-  window.addEventListener('blur', () => (el('board').hidden = true))
+  window.addEventListener('blur', () => (keyBoard = false))
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted && (network || phase === 'connecting')) home()
   })
@@ -409,9 +438,26 @@ export function session(game, sound, bots, chase) {
   home()
   invitation()
   function update(dt) {
-    if (phase !== 'play') return
+    const playing = phase === 'play'
+    const wasOpen = chase.menuOpen
+    const pad = ui.read(playing)
+    if (!playing || phase !== 'play') return
+    if (pad?.menu) menu(!wasOpen)
     const now = performance.now(),
       input = sound.input
+    if (chase.menuOpen || wasOpen) {
+      sound.clear()
+      Object.assign(input, { pitch: 0, yaw: 0, roll: 0, boost: false })
+      if (offline) return
+    } else {
+      mergeControls(input, controls, sound.keyboardFire, pad)
+      stickLook(chase, pad, dt)
+      el('board').hidden = !(keyBoard || pad?.board)
+      if (game.player.dead) {
+        input.launch = false
+        input.flare = 0
+      }
+    }
     sendIn -= dt
     if (hosting || offline) {
       for (const a of game.actors)
@@ -483,6 +529,9 @@ export function session(game, sound, bots, chase) {
   }, 50)
   return {
     update,
+    get paused() {
+      return offline && chase.menuOpen
+    },
     get weatherTime() {
       return phase === 'play' ? duration - time : 0
     },

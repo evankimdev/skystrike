@@ -66,7 +66,8 @@ export function drop(game, slot) {
 export function applyInput(a, data) {
   if (!Array.isArray(data) || data.length !== 7) return
   const [pitch, yaw, roll, boost, fire, launch, flare] = data
-  if (![pitch, yaw, roll].every((x) => x === 0 || x === 1 || x === -1)) return
+  if (![pitch, yaw, roll].every((x) => Number.isFinite(x) && Math.abs(x) <= 1))
+    return
   Object.assign(a.input, {
     pitch,
     yaw,

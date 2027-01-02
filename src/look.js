@@ -76,11 +76,37 @@ export class Look {
   }
 }
 
+export function setRear(view, back) {
+  if (view.back === back) return
+  view.back = back
+  if (view.cockpit) view.look.turn(back)
+  else view.look.reset()
+}
+
+export function toggleCamera(view) {
+  view.cockpit = !view.cockpit
+  view.look.reset()
+  if (view.back && view.cockpit) view.look.turn(true)
+}
+
+export function stickLook(view, pad, dt) {
+  setRear(view, !!(view.keyBack || pad?.back))
+  if (pad?.camera) toggleCamera(view)
+  if (pad && (pad.lookX || pad.lookY)) {
+    const scale = Math.min(dt, 0.1) / sensitivity
+    view.look.move(
+      pad.lookX * 3.2 * scale,
+      pad.lookY * 2.2 * scale,
+      view.cockpit,
+    )
+  }
+}
+
 export function bindLook(view, canvas) {
   const look = view.look
   const locked = () => document.pointerLockElement === canvas
   function clear() {
-    view.back = false
+    view.keyBack = view.back = false
     look.turn(false)
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -91,29 +117,18 @@ export function bindLook(view, canvas) {
     if (!locked()) look.center()
   })
   document.addEventListener('mousemove', (e) => {
-    if (locked()) look.move(e.movementX, e.movementY, view.cockpit)
+    if (locked() && !view.menuOpen)
+      look.move(e.movementX, e.movementY, view.cockpit)
   })
   window.addEventListener('keydown', (e) => {
-    if (document.body.classList.contains('briefing')) return
+    if (view.menuOpen || document.body.classList.contains('briefing')) return
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
     if (e.code === 'Escape' && locked()) document.exitPointerLock()
-    if (e.code === 'KeyC') {
-      view.cockpit = !view.cockpit
-      look.reset()
-      if (view.back && view.cockpit) look.turn(true)
-    }
-    if (e.code === 'KeyB' && !view.back) {
-      view.back = true
-      if (view.cockpit) look.turn(true)
-      else look.reset()
-    }
+    if (e.code === 'KeyC') toggleCamera(view)
+    if (e.code === 'KeyB') view.keyBack = true
   })
   window.addEventListener('keyup', (e) => {
-    if (e.code === 'KeyB' && view.back) {
-      view.back = false
-      if (view.cockpit) look.turn(false)
-      else look.reset()
-    }
+    if (e.code === 'KeyB') view.keyBack = false
   })
   window.addEventListener('blur', clear)
   document.addEventListener('visibilitychange', clear)

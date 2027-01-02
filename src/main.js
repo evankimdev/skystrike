@@ -49,6 +49,7 @@ async function start() {
     sound,
     Number.isInteger(bots) ? MathUtils.clamp(bots, 0, 6) : rules.bots,
     chase,
+    controls,
   )
   for (const a of game.actors.slice(1)) a.inactive = true
 
@@ -79,12 +80,8 @@ async function start() {
     const dt =
       previous === undefined ? 0 : Math.max(0, (time - previous) / 1000)
     previous = time
-    Object.assign(sound.input, controls)
-    if (game.player.dead) {
-      sound.input.launch = false
-      sound.input.flare = 0
-    }
     match.update(dt)
+    if (match.paused) return
     const flight = game.flight
     flight.combat = game
     exhaust(dt, flight.boosting && !game.player.dead)
