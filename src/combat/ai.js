@@ -1,3 +1,4 @@
+import { botClimb } from '../airspace.js'
 import { Matrix4, Vector3, Quaternion, MathUtils } from 'three'
 import { nose } from './rules.js'
 import { clearPath } from './weapons.js'
@@ -39,7 +40,7 @@ export function pilot(a, game, dt) {
   const target = a.prey
   let shoot = false,
     launch = false
-  const opening = a.id === 1 && a.age < 4
+  const opening = a.age < s.spawnLookahead
   if (target && !opening) {
     const range = pos.distanceTo(target.jet.position)
     if (range < 165 && !a.breakTime) a.breakTime = 2.7
@@ -106,7 +107,9 @@ export function pilot(a, game, dt) {
     a.evade || a.breakTime
       ? s.botSpeed * 1.25
       : MathUtils.lerp(s.botSpeed, s.pursuitSpeed, pursuit)
+  const previousClimb = a.velocity.y
   a.velocity.copy(nose).applyQuaternion(a.jet.quaternion).multiplyScalar(speed)
+  a.velocity.y = botClimb(pos.y, previousClimb, a.velocity.y, dt)
   pos.addScaledVector(a.velocity, dt)
   if (shoot) game.shots.fire(a, false, game)
   if (launch && game.shots.fire(a, true, game)) a.nextLaunch = a.age + 10

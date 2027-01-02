@@ -57,7 +57,6 @@ export class Combat {
     this.height = height
     this.event = event
     this.spawn = jet.position.clone()
-    this.attitude = jet.quaternion.clone()
     this.player = fighter(jet, 0, this.settings)
     this.flight = new Flight()
     this.actors = [this.player]
@@ -92,8 +91,8 @@ export class Combat {
   incoming(a = this.player) {
     return !a.dead && this.shots.pool.some((r) => r.life > 0 && r.target === a)
   }
-  place(a) {
-    spawn(this, a)
+  place(a, reserved) {
+    if (!spawn(this, a, reserved)) return false
     if (a.human || !a.id) {
       a.flight = new Flight()
       if (!a.id) this.flight = a.flight
@@ -103,6 +102,7 @@ export class Combat {
     }
     a.previous.copy(a.jet.position)
     a.velocity.setScalar(0)
+    return true
   }
   step(dt, controls) {
     this.remainder += Math.min(dt, 0.25)
@@ -124,7 +124,10 @@ export class Combat {
         if (a.dead <= 1e-8) {
           Object.assign(a, fresh(this.settings), { flare: a.flare })
           a.generation++
-          this.place(a)
+          if (!this.place(a)) {
+            a.dead = 0.25
+            continue
+          }
           this.event('respawn', a.jet.position, a)
         }
         continue

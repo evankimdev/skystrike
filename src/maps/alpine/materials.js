@@ -13,11 +13,11 @@ varying vec3 world;
 vec3 atmosphere(vec3 color) {
   float d = distance(world, cameraPosition);
   vec3 ray=normalize(world-cameraPosition);
-  float density=exp(-max(0.,world.y+cameraPosition.y)*.00014);
-  float mist = 1. - exp(-d * (.000021+.000044*density));
-  vec3 air = mix(vec3(.28,.46,.68),vec3(.76,.86,.94),smoothstep(11000.,36000.,d));
+  float density=exp(-max(0.,world.y+cameraPosition.y)*.000115);
+  float mist = 1. - exp(-d * (.000012+.000047*density));
+  vec3 air = mix(vec3(.29,.477,.685),horizon(ray),smoothstep(6500.,27500.,d));
   air+=vec3(.24,.15,.07)*pow(max(dot(ray,sunDir),0.),6.);
-  return mix(mix(color, air, mist), horizon(ray),smoothstep(22000.,28500.,d));
+  return mix(mix(color, air, mist), horizon(ray),smoothstep(20500.,28400.,d));
 }
 float grain(vec2 p) {
   vec3 a = fract(p.xyx * vec3(.1031,.103,.0973));
@@ -91,15 +91,13 @@ export function terrainMaterial(map, heights, config) {
   })
 }
 
-export function river(clouds, zenith) {
+export function river() {
   const water = new Mesh(
     new PlaneGeometry(65536, 65536),
     new ShaderMaterial({
       vertexShader,
       uniforms: {
         seconds: { value: 0 },
-        clouds: { value: clouds },
-        zenith: { value: zenith },
         waves: { value: surfaceNoise(256, 2) },
       },
       fragmentShader:
@@ -153,14 +151,13 @@ export function river(clouds, zenith) {
   return water
 }
 
-export function sky(map, zenith) {
+export function sky() {
   // A clip-space background avoids coincident pole vertices and the sphere's
   // split longitude. Inverse projection includes the chase camera view offset.
   const dome = new Mesh(
     new PlaneGeometry(2, 2),
     new ShaderMaterial({
       depthWrite: false,
-      uniforms: { clouds: { value: map }, zenith: { value: zenith } },
       vertexShader: `
       varying vec3 direction;
       void main(){

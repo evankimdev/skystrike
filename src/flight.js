@@ -1,3 +1,4 @@
+import { verticalAcceleration } from './airspace.js'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 
 // Speeds in m/s, acceleration in m/s². One fuel unit supplies a second of boost.
@@ -33,6 +34,7 @@ export const flightSettings = {
 
 export class Flight {
   constructor(settings = flightSettings) {
+    this.altitude = 0
     this.settings = settings
     this.speed = settings.cruiseSpeed
     this.fuel = settings.boostCapacity
@@ -175,7 +177,7 @@ export class Flight {
       flow,
       (0.84 * s.sideDamping * slip * slip) / Math.max(speed, s.cruiseSpeed),
     )
-    accel.y -= s.gravity
+    accel.y = verticalAcceleration(this.altitude, v.y, accel.y - s.gravity)
   }
 }
 
@@ -274,6 +276,7 @@ export function fly(aircraft, flight, dt, controls, floorAt) {
       halfTurn.setFromAxisAngle(axis.normalize(), MathUtils.degToRad(angle) / 2)
       quaternion.multiply(halfTurn)
     }
+    flight.altitude = position.y
     flight.update(seconds, boost, quaternion)
     position
       .addScaledVector(previous, seconds / 2)

@@ -92,8 +92,10 @@ export class Views {
     }
   }
 
-  render(renderer, scene) {
+  render(renderer, scene, clouds, time) {
     renderer.info.reset()
+    this.interior.sun.intensity =
+      (clouds(renderer, this.camera, time) * 3.15) / 4.15
     renderer.render(scene, this.camera)
     if (!this.inside) return
     // Local metre-scale depth pass keeps millimetre details stable over long flights.

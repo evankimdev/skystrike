@@ -1,35 +1,28 @@
-// Display-space transport approximation shared by sky, haze and water.
-uniform sampler2D clouds;
-uniform sampler2D zenith;
+// Continuous in viewing direction, including the zenith and both poles.
 const vec3 sunDir=vec3(-.79115,.59336,.14834);
+#ifdef CABIN
+uniform float eyeAltitude;
+#else
+#define eyeAltitude cameraPosition.y
+#endif
+
 vec3 horizon(vec3 ray){
-  float forwardLight=pow(max(0.,dot(ray,sunDir)),5.);
-  return vec3(.774,.872,.968)+vec3(.18,.105,.035)*forwardLight;
+  float height=smoothstep(0.,11000.,eyeAltitude);
+  float glow=pow(max(0.,dot(ray,sunDir)),5.);
+  return mix(vec3(.79,.875,.964),vec3(.59,.755,.92),height)
+    +vec3(.21,.12,.038)*glow;
 }
 vec3 daylight(vec3 ray,float blur){
-  float slope=ray.y/max(.001,length(ray.xz));
-  // Invert the nonuniform azimuth spacing of tools/bake.cpp.
-  float az=atan(ray.x,-ray.z);
-  float s=az/3.14159265;
-  for(int i=0;i<5;i++)s-=(s+2.14159265*s*s*s-az)/(1.+6.424778*s*s);
-  vec2 uv=vec2(.5+.5*s,slope/.56);
-  // Correct the derivative across +pi/-pi before mip selection. Otherwise
-  // adjacent pixels sample the coarsest mip along a single meridian.
-  vec2 dx=dFdx(uv),dy=dFdy(uv);
-  dx.x-=round(dx.x);
-  dy.x-=round(dy.x);
-  vec3 low=blur>0.?textureLod(clouds,uv,blur).rgb:textureGrad(clouds,uv,dx,dy).rgb;
-  vec2 cap=.5+vec2(ray.x,-ray.z)/(4.8*max(.4,ray.y));
-  vec3 high=blur>0.?textureLod(zenith,cap,blur).rgb:texture2D(zenith,cap).rgb;
-  vec3 c=mix(low,high,smoothstep(.43,.55,slope));
-  float cloud=smoothstep(.12,.85,c.r);
+  float height=smoothstep(0.,11000.,eyeAltitude);
   float mu=clamp(dot(ray,sunDir),0.,1.);
-  float altitude=smoothstep(900.,9600.,cameraPosition.y);
-  float optical=1.-exp(-.12/max(.04,ray.y+.045));
-  vec3 blue=mix(vec3(.077,.227,.485),vec3(.39,.66,.95),optical);
-  blue*=1.-.24*altitude;
-  c=mix(c,blue,.57*(1.-cloud)*smoothstep(.055,.4,ray.y));
-  c+=cloud*(1.-cloud)*vec3(.045,.032,.012);
-  c+=vec3(1.,.85,.64)*(.12*pow(mu,6.)+.25*pow(mu,96.)+.8*smoothstep(.99993,.99998,mu))*(1.-.87*cloud);
-  return mix(horizon(ray),c,smoothstep(.0,.07,ray.y));
+  float y=max(ray.y,0.);
+  float depth=exp(-eyeAltitude*.000082);
+  float optical=1.-exp(-.155*depth/(.065+y));
+  vec3 zenith=mix(vec3(.062,.235,.502),vec3(.018,.088,.243),height);
+  vec3 blue=mix(zenith,vec3(.38,.675,.972),sqrt(optical));
+  // Longer paths through the lower air scatter toward the horizon colour.
+  vec3 c=mix(horizon(ray),blue,1.-exp(-y*(7.2+height*5.)));
+  c+=vec3(1.,.87,.65)*(.105*pow(mu,5.)+.19*pow(mu,55.)+.29*pow(mu,600.));
+  c+=vec3(1.,.95,.83)*smoothstep(.99991-.00012*blur,.999981,mu);
+  return c;
 }

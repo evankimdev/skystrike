@@ -1,3 +1,4 @@
+import { taperStart } from '../airspace.js'
 import { room, randomCode } from './room.js'
 import {
   begin,
@@ -27,7 +28,7 @@ export function session(game, sound, bots, chase) {
  <button id="start">Start match</button><button id="leave" class="secondary">Leave room</button></div>
  <small>SPACE  Guns　 M  Missile　 F  Flares<br>TAB  Scores　 L  Leave match</small>
  </section></div>
- <div id="inflight" hidden><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
+ <div id="inflight" hidden><div id="altitudeLimit" hidden>ALTITUDE LIMIT</div><div id="clock"></div><div id="warning" hidden>MISSILE INCOMING</div>
  <div id="counter"><span></span><meter min="0" max="10" aria-label="Flare charge"></meter></div>
  <pre id="board" hidden></pre></div>`
   document.body.append(layer)
@@ -137,9 +138,9 @@ export function session(game, sound, bots, chase) {
     )
     el('players').textContent = board()
   }
-  function start() {
+  function start(phaseSeed = Math.random() * 2 * Math.PI) {
     if (offline) slots = Array.from({ length: bots + 1 }, (_, i) => i)
-    begin(game, pool, slots, local, offline)
+    begin(game, pool, slots, local, offline, phaseSeed)
     chase.chase.initialized = false
     chase.look.reset()
     events = []
@@ -153,7 +154,7 @@ export function session(game, sound, bots, chase) {
     el('inflight').style.visibility = 'hidden'
     screen('play', '')
     document.body.classList.add('awaiting-frame')
-    if (hosting) network.broadcast({ type: 'start', slots })
+    if (hosting) network.broadcast({ type: 'start', slots, phaseSeed })
   }
   function message(slot, msg) {
     if (hosting) {
@@ -177,7 +178,8 @@ export function session(game, sound, bots, chase) {
       slots = msg.slots
       roster()
     } else if (msg.type === 'start' && ['room', 'end'].includes(phase)) {
-      start()
+      if (!Number.isFinite(msg.phaseSeed)) throw Error()
+      start(msg.phaseSeed)
     } else if (msg.type === 'drop') {
       slots = slots.filter((i) => i !== msg.slot)
       drop(game, msg.slot)
@@ -238,7 +240,7 @@ export function session(game, sound, bots, chase) {
     offline = true
     start()
   }
-  el('start').onclick = start
+  el('start').onclick = () => start()
   el('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(
@@ -303,6 +305,8 @@ export function session(game, sound, bots, chase) {
     }
     document.body.classList.remove('awaiting-frame')
     el('inflight').style.visibility = ''
+    el('altitudeLimit').hidden =
+      !!game.player.dead || game.player.jet.position.y < taperStart
     const incoming = game.incoming()
     sound.warn(incoming)
     el('warning').hidden = !incoming
@@ -334,5 +338,10 @@ export function session(game, sound, bots, chase) {
     update((now - hiddenAt) / 1000)
     hiddenAt = now
   }, 50)
-  return { update }
+  return {
+    update,
+    get weatherTime() {
+      return phase === 'play' ? duration - time : 0
+    },
+  }
 }

@@ -17,6 +17,13 @@ import { ChaseCamera } from '../src/chase-camera.js'
 function round(local = 0) {
   const g = new Combat(new Object3D(), () => -1000)
   begin(g, g.actors, [0, 1], local, false)
+  // Weapon fixtures require a deliberately aligned pass, independent of
+  // the safe randomized spawn planner tested in spawn.test.js.
+  for (const a of g.actors) {
+    a.jet.position.set(a.slot ? -14 : 14, 745, a.slot ? -620 : 620)
+    a.jet.rotation.set(0, a.slot ? Math.PI : 0, 0)
+    a.previous.copy(a.jet.position)
+  }
   return g
 }
 test('host input, state mapping, incoming warning, death and rematch', () => {
@@ -79,7 +86,7 @@ test('reduced missile speed and broken seeker lock outside the cone', () => {
   a.target = b
   a.lock = 1
   g.shots.fire(a, true, g)
-  b.jet.position.set(900, 0, 620)
+  b.jet.position.set(900, 745, 620)
   for (let i = 0; i < 30; i++) g.shots.step(1 / 120, g)
   assert.equal(g.shots.pool[0].speed, 213)
   assert.equal(g.shots.pool[0].target, null)

@@ -182,3 +182,21 @@
     top: 18%;
   }
 }
+#altitudeLimit {
+  top: 26%;
+  left: 73%;
+  transform: translateX(-50%);
+  color: #ffdb87;
+  background: #422709d9;
+  border: 1px solid #ffc65e;
+  font-size: clamp(12px, 1.2vw, 20px);
+  padding: 0.35em 0.75em;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  #altitudeLimit {
+    left: 50%;
+    top: 27%;
+  }
+}

@@ -98,7 +98,7 @@ async function start() {
     if (chase.inside) chase.interior.update(aircraft, flight, dt)
     draw(dt, camera)
     map.update(chase.camera, aircraft, flight.speed, dt, flight.velocity)
-    chase.render(renderer, scene)
+    chase.render(renderer, scene, map.clouds, match.weatherTime)
     measure?.(time)
   })
 }

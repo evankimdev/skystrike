@@ -23,7 +23,7 @@ Guests send control inputs over ordered WebRTC data channels. The host runs flig
 
 ## Spawn placement
 
-Initial aircraft use separate approach lanes. Respawns favor positions 1.65–3.1 km from an active pilot in the densest nearby fight. The host checks separation, firing arcs, projected flight paths and live projectiles, and samples the first 800 m of terrain with 300 m of altitude clearance above land or water. If everyone is down, the first aircraft returns above its last position. These are placement safeguards, without temporary immunity.
+Practice and private matches use the same spawn planner. The host shares a fresh starting angle each round. Aircraft reserve positions in slot order, usually 1.65–3.1 km from the busiest group. Each requires 1,100 m horizontal and 150 m vertical separation, a projected horizontal miss distance of 450 m over six seconds, and 300 m clearance over land or water sampled for 1,792 m ahead. Bots initially follow their assigned headings. The planner rejects head-on approaches, penalizes firing lanes and projectiles, and retries after 250 ms if no safe position exists. There is no temporary immunity.
 
 ## Combat tuning
 
@@ -55,7 +55,11 @@ GitHub Actions runs `npm ci` and `npm run build` on each push to `main`, then pu
 
 Edit `chaseSettings` in `src/chase-camera.js`. Local height, distance, focus offset, horizontal FOV, imageScale (0.85) and screenY control resting composition. Quaternion tracking uses lagSeconds (0.22 s) for rotation and boomSeconds (0.075 s) for additional position lag. Response (9 per second) controls how quickly framing opens in hard turns and settles afterward. The jet starts in a 12.4° climb.
 
-The horizon panorama and overhead cap use the same cloud field. The sky and river share the directional lighting and scattering approximation in `daylight.glsl`. The river shader in `src/maps/alpine/materials.js` animates world-space normals and samples the existing sky texture for reflections. It uses one shared surface across chunks and no reflection pass.
+The analytic sky uses altitude-dependent scattering and a shared horizon function for the mountains, river and canopy. The old sky images remain as source assets outside the build. The water keeps its animated wave normals and reflects sky colour and sunlight. It does not render a second pass of the cloud volumes.
+
+Cloud banks are seeded independently per 5.8 km cell. They drift east at 6 m/s and north at 2.3 m/s based on the match clock. Formation centers range from 1,850–3,250 m and 4,400–6,700 m. The renderer marches instanced volumes into a reduced-resolution colour and depth target, then depth-tests them against the world. Distance and frustum culling bound rendering work. Standard quality uses a 26 km radius and up to 490,000 cloud pixels. Low uses 20 km, up to 135,000 pixels and fewer samples. Cloud depth is approximate at intersections. Clouds affect visibility and lighting, while radar, targeting and combat rules remain unchanged.
+
+The altitude warning and soft ceiling begin at 25,000 ft above the river datum. Vertical acceleration is progressively reduced up to 30,000 ft. Momentum can carry an aircraft higher before it descends. The limit acts on velocity, leaving the pilot in control of attitude. See `src/airspace.js`.
 
 One world unit is one metre. The alpine map uses the full 24.576 by 32.768 km elevation atlas including the terminal mountains. Beyond the edges, both axes mirror continuously. The original compressed height grid and terrain color atlas remain resident. Chunk streaming manages world coverage, mesh instances and trees locally without requests during flight. Five shared grids use 8, 16, 32, 64 and 128 m spacing. The 8 m grid interpolates the original 16 m samples with small surface relief. A shared vertex shader collapses edges to the next lattice before switching grids. The existing CPU clearance sampler still uses the original heights.
 

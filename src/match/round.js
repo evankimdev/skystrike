@@ -6,7 +6,8 @@ export const nameOf = (slot) => 'Falcon ' + (slot + 1)
 export function standings(game) {
   return [...game.actors].sort((a, b) => b.kills - a.kills || a.slot - b.slot)
 }
-export function begin(game, pool, slots, local, offline) {
+export function begin(game, pool, slots, local, offline, phase = 0) {
+  game.phase = phase
   game.feed = []
   game.remainder = 0
   game.resetEffects = true
@@ -41,7 +42,13 @@ export function begin(game, pool, slots, local, offline) {
           ][a.id]
         : 'You'
       : nameOf(a.slot)
-    game.place(a)
+  }
+  // Clients store the local pilot first. Reserve in authoritative slot order
+  // so the initial frame agrees before the first network snapshot.
+  const reserved = []
+  for (const a of [...game.actors].sort((a, b) => a.slot - b.slot)) {
+    if (game.place(a, reserved)) reserved.push(a)
+    else a.dead = 0.25
   }
 }
 export function drop(game, slot) {

@@ -1,10 +1,9 @@
 import daylight from './daylight.glsl?raw'
-import zenithUrl from './zenith.png'
+import { atmosphere } from './clouds.js'
 import {
   TextureLoader,
   HemisphereLight,
   DirectionalLight,
-  RepeatWrapping,
   Vector3,
 } from 'three'
 import { terrainSampler, clearanceProfile } from './route.js'
@@ -12,8 +11,6 @@ import { stream, settings } from './streaming.js'
 import heightUrl from './height.bin?url'
 import landUrl from './land.webp'
 import lowLandUrl from './land-low.webp'
-import lowCloudUrl from './sky-low.webp'
-import cloudUrl from './sky.webp'
 import { river, sky } from './materials.js'
 
 async function elevation() {
@@ -29,19 +26,18 @@ async function elevation() {
 
 export async function alpine(scene, quality) {
   const loader = new TextureLoader()
-  const [data, land, clouds, zenith] = await Promise.all([
+  const [data, land] = await Promise.all([
     elevation(),
     loader.loadAsync(quality.low ? lowLandUrl : landUrl),
-    loader.loadAsync(quality.low ? lowCloudUrl : cloudUrl),
-    loader.loadAsync(zenithUrl),
   ])
-  zenith.flipY = land.flipY = clouds.flipY = false
+  land.flipY = false
   const config = settings(quality.low)
   const size = config.chunkSize
   land.anisotropy = config.anisotropy
-  clouds.wrapS = RepeatWrapping
-  const dome = sky(clouds, zenith)
+  const dome = sky()
+  const eyeAltitude = { value: 0 }
   const sun = new DirectionalLight(0xffefd6, 4.15)
+  const clouds = atmosphere(scene, quality.low, sun)
   const spawn = new Vector3(510, 745, 0)
   sun.target.position.copy(spawn)
   sun.position.copy(spawn).add(new Vector3(-16, 12, 3))
@@ -61,7 +57,7 @@ export async function alpine(scene, quality) {
   sun.shadow.autoUpdate = true
   sun.shadow.needsUpdate = true
   scene.add(sun.target)
-  const water = river(clouds, zenith)
+  const water = river()
   scene.add(dome, water, sun, new HemisphereLight(0xd6eaff, 0xa39982, 1.52))
   // The terminal range is part of the same fixed heightfield as the valley.
   const sample = terrainSampler(
@@ -70,6 +66,7 @@ export async function alpine(scene, quality) {
   const updateStream = stream(scene, land, data, sample, config)
   const offset = sun.position.clone().sub(spawn)
   function update(camera, aircraft, speed = 235, dt = 0, velocity) {
+    eyeAltitude.value = camera.position.y
     water.material.uniforms.seconds.value += dt
     sun.target.position.copy(aircraft.position)
     sun.position.copy(aircraft.position).add(offset)
@@ -85,7 +82,8 @@ export async function alpine(scene, quality) {
   return {
     update,
     spawn,
-    skyTextures: { clouds, zenith, daylight },
+    clouds,
+    skyTextures: { eyeAltitude, daylight },
     pitch: 12.4,
     height(x, d) {
       const i = 16 * Math.floor(x / 16),

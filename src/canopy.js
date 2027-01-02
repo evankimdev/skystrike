@@ -10,8 +10,7 @@ export function canopy(mesh, sky) {
     depthWrite: false,
     uniforms: {
       rotation: { value: rotation },
-      clouds: { value: sky.clouds },
-      zenith: { value: sky.zenith },
+      eyeAltitude: sky.eyeAltitude,
     },
     vertexShader: `
  varying vec3 surface;
@@ -22,6 +21,7 @@ export function canopy(mesh, sky) {
  gl_Position=projectionMatrix*viewMatrix*vec4(surface,1.);
  }`,
     fragmentShader:
+      '#define CABIN\n' +
       sky.daylight +
       `
  varying vec3 surface;

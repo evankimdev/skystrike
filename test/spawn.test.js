@@ -69,7 +69,7 @@ for (const offline of [true, false]) {
       const g = setup(offline, 0, height)
       const check = (a) => {
         const axis = nose.clone().applyQuaternion(a.jet.quaternion)
-        for (let i = 0; i <= 800; i += 32) {
+        for (let i = 0; i <= 1792; i += 32) {
           const pos = a.jet.position.clone().addScaledVector(axis, i)
           assert.ok(pos.y >= height(pos.x, -pos.z) + 300)
         }
@@ -119,5 +119,79 @@ test('both radars place 4 km at half scale and include 8 km regardless of altitu
     assert.ok(visible(8000))
     assert.equal(point.y, radius)
     assert.ok(!visible(8001))
+  }
+})
+
+function checkFormation(game) {
+  for (const a of game.actors) {
+    assert.equal(a.dead, 0)
+    const forward = nose.clone().applyQuaternion(a.jet.quaternion)
+    for (const b of game.actors) {
+      if (a === b) continue
+      const delta = b.jet.position.clone().sub(a.jet.position)
+      assert.ok(Math.abs(delta.y) >= 150)
+      delta.y = 0
+      const d = delta.length()
+      assert.ok(d >= 1100 && d < 8000)
+      const other = nose.clone().applyQuaternion(b.jet.quaternion)
+      assert.ok(forward.dot(delta) / d <= 0.7 || other.dot(delta) / d >= -0.7)
+      const speed = (x) => (x.id && !x.human ? game.settings.botSpeed : 235)
+      const v = other
+        .multiplyScalar(speed(b))
+        .addScaledVector(forward, -speed(a))
+      const t = Math.min(
+        6,
+        Math.max(0, -delta.dot(v) / Math.max(1, v.lengthSq())),
+      )
+      assert.ok(delta.addScaledVector(v, t).length() >= 450)
+    }
+  }
+}
+
+test('shared round seeds reserve identical approaches for different local pilots', () => {
+  const host = setup(false),
+    guest = setup(false, 3)
+  const positions = new Set()
+  for (let i = 0; i < 40; i++) {
+    for (const [game, local] of [
+      [host, 0],
+      [guest, 3],
+    ])
+      begin(game, game.actors, [0, 1, 2, 3], local, false, i * 0.151)
+    checkFormation(host)
+    positions.add(host.player.jet.position.x)
+    for (const a of host.actors) {
+      const b = guest.actors.find((x) => x.slot === a.slot)
+      assert.ok(a.jet.position.equals(b.jet.position))
+      assert.ok(a.jet.quaternion.equals(b.jet.quaternion))
+    }
+  }
+  assert.equal(positions.size, 40)
+})
+
+test('opening and simultaneous respawn paths stay clear with six bots and no input', () => {
+  const game = new Combat(
+    new Object3D(),
+    () => 0,
+    () => {},
+    { bots: 6 },
+  )
+  for (let i = 0; i < 40; i++) {
+    begin(game, game.actors, [0, 1, 2, 3, 4, 5, 6], 0, true, i * 0.151)
+    checkFormation(game)
+    for (const a of game.actors) {
+      a.dead = 1 / 120
+      a.jet.position.set(0, 0, 0)
+    }
+    game.tick(1 / 120, {})
+    checkFormation(game)
+    if (i < 5)
+      for (let n = 0; n < 720; n++) {
+        game.tick(1 / 120, {})
+        for (const a of game.actors)
+          for (const b of game.actors)
+            if (a !== b)
+              assert.ok(a.jet.position.distanceTo(b.jet.position) >= 450)
+      }
   }
 })

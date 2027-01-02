@@ -30,6 +30,9 @@ export const rules = {
   botPause: 2.2,
   spawnClearance: 300,
   spawnSeparation: 1100,
+  spawnVertical: 150,
+  spawnLookahead: 6,
+  spawnPass: 450,
   radarRange: 8000,
 }
 export const mounts = [
